@@ -1,10 +1,17 @@
 import mongoose from "mongoose";
-import { Category, Product, Setting } from "./models";
+import { Category, Product, ProductVariant, Setting } from "./models";
 import {
+  BOOKING_AMOUNT,
   CURRENCY_SYMBOL,
   DEFAULT_FREE_SHIPPING_THRESHOLD,
   DEFAULT_SHIPPING_FEE,
+  DELIVERY_FEE_OUTSIDE,
+  HOMEPAGE_HEADING,
+  HOMEPAGE_KICKER,
+  HOMEPAGE_SUBTITLE,
+  STORE_ADDRESS,
   STORE_NAME,
+  STORE_PHONE,
 } from "./config";
 
 /**
@@ -38,8 +45,78 @@ export async function seedDemo(): Promise<void> {
     },
     {
       updateOne: {
+        filter: { _id: "shipping_fee_outside" },
+        update: { $setOnInsert: { value: DELIVERY_FEE_OUTSIDE } },
+        upsert: true,
+      },
+    },
+    {
+      updateOne: {
         filter: { _id: "free_shipping_threshold" },
         update: { $setOnInsert: { value: String(DEFAULT_FREE_SHIPPING_THRESHOLD) } },
+        upsert: true,
+      },
+    },
+    {
+      updateOne: {
+        filter: { _id: "free_shipping_enabled" },
+        update: { $setOnInsert: { value: "1" } },
+        upsert: true,
+      },
+    },
+    {
+      updateOne: {
+        filter: { _id: "store_phone" },
+        update: { $setOnInsert: { value: STORE_PHONE } },
+        upsert: true,
+      },
+    },
+    {
+      updateOne: {
+        filter: { _id: "store_address" },
+        update: { $setOnInsert: { value: STORE_ADDRESS } },
+        upsert: true,
+      },
+    },
+    {
+      updateOne: {
+        filter: { _id: "booking_amount" },
+        update: { $setOnInsert: { value: String(BOOKING_AMOUNT) } },
+        upsert: true,
+      },
+    },
+    {
+      updateOne: {
+        filter: { _id: "facebook_url" },
+        update: { $setOnInsert: { value: "" } },
+        upsert: true,
+      },
+    },
+    {
+      updateOne: {
+        filter: { _id: "instagram_url" },
+        update: { $setOnInsert: { value: "" } },
+        upsert: true,
+      },
+    },
+    {
+      updateOne: {
+        filter: { _id: "homepage_kicker" },
+        update: { $setOnInsert: { value: HOMEPAGE_KICKER } },
+        upsert: true,
+      },
+    },
+    {
+      updateOne: {
+        filter: { _id: "homepage_heading" },
+        update: { $setOnInsert: { value: HOMEPAGE_HEADING } },
+        upsert: true,
+      },
+    },
+    {
+      updateOne: {
+        filter: { _id: "homepage_subtitle" },
+        update: { $setOnInsert: { value: HOMEPAGE_SUBTITLE } },
         upsert: true,
       },
     },
@@ -252,23 +329,37 @@ export async function seedDemo(): Promise<void> {
     },
   ];
 
-  await Product.insertMany(
-    products.map((product) => ({
-      _id: new mongoose.Types.ObjectId(),
-      name: product.name,
-      slug: product.slug,
-      sku: product.sku,
-      description: product.description,
-      price: product.price,
-      compare_at_price: product.compare,
-      category_id: bySlug.get(product.category),
-      image: null,
+  const productDocs = products.map((product) => ({
+    _id: new mongoose.Types.ObjectId(),
+    name: product.name,
+    slug: product.slug,
+    sku: product.sku,
+    description: product.description,
+    price: product.price,
+    compare_at_price: product.compare,
+    category_id: bySlug.get(product.category),
+    image: null,
+    stock: product.stock,
+    low_stock_threshold: product.threshold,
+    status: "active",
+    sizes: null,
+    created_at: now,
+    updated_at: now,
+  }));
+
+  await Product.insertMany(productDocs);
+
+  // Demo products have no colours and no sizes, so each gets a single
+  // product-level variant row that carries its stock.
+  await ProductVariant.insertMany(
+    productDocs.map((product) => ({
+      product_id: product._id,
+      color_id: null,
+      color_name: null,
+      size: null,
       stock: product.stock,
-      low_stock_threshold: product.threshold,
-      status: "active",
-      sizes: null,
+      position: 0,
       created_at: now,
-      updated_at: now,
     })),
   );
 }

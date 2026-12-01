@@ -1,18 +1,37 @@
 "use client";
 
 import Link from "next/link";
+import { BookingReminder } from "./BookingReminder";
 import { useCart } from "./CartProvider";
 import { QuantityStepper } from "./QuantityStepper";
 import { ProductArt } from "./ProductArt";
 import { cartLineKey, money } from "@/lib/utils";
+import { shippingForZone, type DeliveryFees } from "@/lib/delivery";
+import type { StoreContact } from "@/lib/settings";
 
-export function CartView({
-  shippingFee,
-  freeThreshold,
-}: {
-  shippingFee: number;
-  freeThreshold: number;
-}) {
+function TrashIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <path d="M4 7h16" />
+      <path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" />
+      <path d="M6.5 7l.9 12a2 2 0 0 0 2 1.9h5.2a2 2 0 0 0 2-1.9l.9-12" />
+      <path d="M10 11v6M14 11v6" />
+    </svg>
+  );
+}
+
+export function CartView({ fees, contact }: { fees: DeliveryFees; contact: StoreContact }) {
   const { lines, ready, setQty, remove, subtotal } = useCart();
 
   if (!ready) {
@@ -44,7 +63,7 @@ export function CartView({
     );
   }
 
-  const shipping = subtotal >= freeThreshold ? 0 : shippingFee;
+  const shipping = shippingForZone(fees, "dhaka", subtotal);
   const total = subtotal + shipping;
 
   return (
@@ -82,24 +101,28 @@ export function CartView({
                     {line.color ? ` · ${line.color}` : ""}
                     {line.size ? ` · Size ${line.size}` : ""} · {money(line.price)} each
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => remove(lineId)}
-                    className="mt-1.5 text-[12px] text-muted underline-offset-2 hover:text-danger hover:underline"
-                  >
-                    Remove
-                  </button>
                 </div>
 
-                <div className="flex items-center gap-5">
+                <div className="flex items-center gap-4 sm:gap-5">
                   <QuantityStepper
                     value={line.qty}
                     onChange={(qty) => setQty(lineId, qty)}
                     compact
                   />
-                  <span className="w-24 text-right text-[14px] font-semibold tabular-nums text-ink">
-                    {money(line.price * line.qty)}
-                  </span>
+                  <div className="flex min-w-[5.5rem] flex-col items-end gap-1.5">
+                    <span className="text-[14px] font-semibold tabular-nums text-ink">
+                      {money(line.price * line.qty)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => remove(lineId)}
+                      className="flex h-8 items-center gap-1.5 rounded-[6px] px-1.5 text-[12px] text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:bg-danger-soft focus-visible:text-danger"
+                      aria-label={`Remove ${line.name} from cart`}
+                    >
+                      <TrashIcon />
+                      <span className="hidden sm:inline">Remove</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -118,33 +141,50 @@ export function CartView({
                 <dt className="text-muted">Subtotal</dt>
                 <dd className="font-medium tabular-nums">{money(subtotal)}</dd>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-4">
                 <dt className="text-muted">Delivery</dt>
-                <dd className="font-medium tabular-nums">
-                  {shipping === 0 ? "Free" : money(shipping)}
+                <dd className="text-right font-medium tabular-nums">
+                  {shipping === 0 ? "Free" : `From ${money(fees.dhaka)}`}
+                  {shipping > 0 && (
+                    <span className="mt-0.5 block text-[11px] font-normal text-muted">
+                      {money(fees.dhaka)} inside Dhaka · {money(fees.outside)} outside
+                    </span>
+                  )}
                 </dd>
               </div>
             </dl>
 
-            {shipping > 0 && (
+            {fees.freeEnabled && shipping > 0 && (
               <p className="mt-3 rounded-[6px] bg-raised px-3 py-2 text-[12px] text-muted">
-                Add {money(freeThreshold - subtotal)} more for free delivery.
+                Add {money(fees.freeThreshold - subtotal)} more for free delivery.
               </p>
             )}
 
             <div className="mt-4 flex items-baseline justify-between border-t border-line pt-4">
-              <span className="text-[13px] font-medium">Total</span>
+              <span className="text-[13px] font-medium">
+                {shipping === 0 ? "Total" : "Estimated total"}
+              </span>
               <span className="font-display text-2xl font-semibold tabular-nums text-ink">
                 {money(total)}
               </span>
             </div>
 
-            <Link href="/checkout" className="btn btn-primary btn-lg mt-6 w-full">
+            {shipping > 0 && (
+              <p className="mt-1 text-right text-[11px] text-muted">
+                Final delivery charge is set by your area at checkout.
+              </p>
+            )}
+
+            <div className="mt-5">
+              <BookingReminder compact contact={contact} />
+            </div>
+
+            <Link href="/checkout" className="btn btn-primary btn-lg mt-4 w-full">
               Continue to checkout
             </Link>
 
             <p className="mt-3 text-center text-[11px] text-muted">
-              Cash on delivery · no payment needed now
+              Cash on delivery · bKash booking money before dispatch
             </p>
           </div>
         </aside>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { CategoryForm } from "@/components/admin/CategoryForm";
 import { ConfirmButton } from "@/components/admin/ConfirmButton";
+import { ProductArt } from "@/components/ProductArt";
 import { getCategoryTree } from "@/lib/queries";
 import { deleteCategory, moveCategory, toggleCategory } from "@/app/admin/actions";
 import type { Category, CategoryNode } from "@/lib/types";
@@ -29,7 +30,12 @@ function Row({
         }`}
       >
         {isChild && <span className="text-line-strong">└</span>}
-        <span className="flex-1 truncate text-[13px] font-medium text-ink">{node.name}</span>
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <span className="h-8 w-8 shrink-0 overflow-hidden rounded-[4px] border border-line bg-raised">
+            <ProductArt name={node.name} image={node.image} />
+          </span>
+          <span className="truncate text-[13px] font-medium text-ink">{node.name}</span>
+        </div>
         <span className="text-[11px] text-muted">
           {node.productCount} {node.productCount === 1 ? "product" : "products"}
         </span>
@@ -43,6 +49,14 @@ function Row({
           <CategoryForm category={node} roots={roots} />
 
           <div className="flex flex-wrap items-start gap-2 lg:flex-col lg:items-stretch">
+            {!isChild && (
+              <Link
+                href={`/admin/categories?parent=${node.id}#new-category`}
+                className="btn btn-secondary btn-sm"
+              >
+                + Subcategory
+              </Link>
+            )}
             <Link
               href={`/admin/products?category=${node.id}`}
               className="btn btn-secondary btn-sm"
@@ -122,10 +136,11 @@ function Row({
 export default async function CategoriesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string; deleted?: string; error?: string }>;
+  searchParams: Promise<{ saved?: string; deleted?: string; error?: string; parent?: string }>;
 }) {
   const sp = await searchParams;
   const tree = await getCategoryTree(true);
+  const defaultParentId = tree.some((node) => node.id === sp.parent) ? sp.parent : undefined;
   const roots = tree.map((node) => ({
     id: node.id,
     name: node.name,
@@ -133,6 +148,7 @@ export default async function CategoriesPage({
     parent_id: node.parent_id,
     position: node.position,
     is_active: node.is_active,
+    image: node.image,
     created_at: node.created_at,
   })) as Category[];
 
@@ -194,7 +210,7 @@ export default async function CategoriesPage({
             <p className="mt-1 mb-4 text-[12px] text-muted">
               Leave the parent as “Top level” to create a main category.
             </p>
-            <CategoryForm roots={roots} />
+            <CategoryForm roots={roots} defaultParentId={defaultParentId} />
           </div>
 
           <div className="mt-4 rounded-[6px] bg-sunken px-4 py-3 text-[12px] leading-relaxed text-muted">

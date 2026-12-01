@@ -3,8 +3,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AutoReceiptDownload } from "@/components/AutoReceiptDownload";
 import { ClearCart } from "@/components/ClearCart";
-import { getOrderByToken, getOrderItems } from "@/lib/queries";
-import { formatDateTime, money, ORDER_STATUS_LABEL } from "@/lib/utils";
+import { OrderStatusTimeline } from "@/components/OrderStatusTimeline";
+import { PaymentNotice } from "@/components/PaymentNotice";
+import { getOrderByToken, getOrderItems, getSettings } from "@/lib/queries";
+import { storeContact } from "@/lib/settings";
+import {
+  formatDateTime,
+  money,
+  ORDER_STATUS_LABEL,
+  ORDER_STATUS_STYLE,
+} from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Order placed" };
 
@@ -22,6 +30,9 @@ export default async function OrderPage({
   if (!order) notFound();
 
   const items = await getOrderItems(order.id);
+  const settings = await getSettings();
+  const contact = storeContact(settings);
+  const lastUpdated = order.updated_at || order.created_at;
 
   return (
     <div className="mx-auto max-w-[760px] px-5 py-14">
@@ -46,14 +57,31 @@ export default async function OrderPage({
         </p>
       </div>
 
+      <div className="mt-8">
+        <PaymentNotice contact={contact} orderCode={order.code} />
+      </div>
+
       <div className="mt-10 card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-raised px-5 py-3">
-          <span className="text-[12px] text-muted">
-            Placed {formatDateTime(order.created_at)}
-          </span>
-          <span className="pill bg-warning-soft text-warning">
-            {ORDER_STATUS_LABEL[order.status] ?? order.status}
-          </span>
+        <div className="border-b border-line bg-raised px-5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-[12px] text-muted">
+              Placed {formatDateTime(order.created_at)}
+            </span>
+            <span
+              className={`pill ${
+                ORDER_STATUS_STYLE[order.status] ?? "bg-raised text-muted"
+              }`}
+            >
+              {ORDER_STATUS_LABEL[order.status] ?? order.status}
+            </span>
+          </div>
+          <p className="mt-1 text-[11px] text-muted">
+            Last updated {formatDateTime(lastUpdated)}
+          </p>
+        </div>
+
+        <div className="border-b border-line px-5 py-4">
+          <OrderStatusTimeline status={order.status} />
         </div>
 
         <ul className="divide-y divide-line px-5">
@@ -132,9 +160,15 @@ export default async function OrderPage({
         )}
       </div>
 
-      <div className="mt-8 text-center">
+      <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
         <Link href="/products" className="btn btn-secondary">
           Continue shopping
+        </Link>
+        <Link
+          href="/track"
+          className="text-[13px] font-medium text-brand transition-colors hover:text-brand-hover"
+        >
+          Track order
         </Link>
       </div>
     </div>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { logoutAction } from "@/app/admin/actions";
+import { AdminImage } from "@/components/admin/AdminImage";
 import { STORE_NAME, STORE_SHORT_NAME } from "@/lib/config";
 
 const NAV = [
@@ -13,6 +14,9 @@ const NAV = [
   { href: "/admin/products", label: "Products", icon: "box" },
   { href: "/admin/stock", label: "Stock", icon: "stack" },
   { href: "/admin/orders", label: "Orders", icon: "bag" },
+  { href: "/admin/receipts", label: "Receipts", icon: "receipt" },
+  { href: "/admin/accounts", label: "Accounts", icon: "money" },
+  { href: "/admin/reviews", label: "Reviews", icon: "star" },
   { href: "/admin/settings", label: "Settings", icon: "gear" },
 ];
 
@@ -74,6 +78,27 @@ function Icon({ name }: { name: string }) {
           <path d="M9 7a3 3 0 0 1 6 0" />
         </svg>
       );
+    case "money":
+      return (
+        <svg {...common}>
+          <rect x="2.5" y="6" width="19" height="12" rx="2" />
+          <circle cx="12" cy="12" r="2.5" />
+          <path d="M6 12h.01M18 12h.01" />
+        </svg>
+      );
+    case "receipt":
+      return (
+        <svg {...common}>
+          <path d="M6 3h12a1 1 0 0 1 1 1v17l-3-2-4 2-4-2-3 2V4a1 1 0 0 1 1-1Z" />
+          <path d="M9 8h6M9 12h6M9 16h4" />
+        </svg>
+      );
+    case "star":
+      return (
+        <svg {...common}>
+          <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" />
+        </svg>
+      );
     default:
       return (
         <svg {...common}>
@@ -84,51 +109,109 @@ function Icon({ name }: { name: string }) {
   }
 }
 
-export function AdminShell({ children }: { children: React.ReactNode }) {
+export function AdminShell({
+  children,
+  adminName,
+  adminAvatar,
+  storeLogo,
+  storeName,
+}: {
+  children: React.ReactNode;
+  adminName?: string;
+  adminAvatar?: string;
+  storeLogo?: string;
+  storeName?: string;
+}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+
+  const ownerName = adminName?.trim() || STORE_SHORT_NAME;
+  const ownerInitial = ownerName.slice(0, 1).toUpperCase();
+  const logo = storeLogo?.trim() || "";
+  const topbarStoreName = storeName?.trim() || STORE_NAME;
+  const shortStoreName = topbarStoreName.split(/\s+/)[0] || STORE_SHORT_NAME;
 
   const isActive = (item: (typeof NAV)[number]) =>
     item.exact ? pathname === item.href : pathname.startsWith(item.href);
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center gap-2 border-b border-line px-5">
-        <Link href="/admin" className="flex items-baseline gap-2">
-          <span className="font-script text-2xl leading-none text-brand">{STORE_SHORT_NAME}</span>
-          <span className="text-[9px] font-semibold uppercase tracking-[0.22em] text-muted">
-            Owner
+      <div className="flex h-[72px] items-center gap-2 border-b border-line/80 px-5">
+        <Link href="/admin" className="flex items-center gap-2.5">
+          <AdminImage
+            src={logo}
+            alt={topbarStoreName}
+            className="admin-monogram shrink-0 object-cover"
+            fallback={
+              <span className="admin-monogram">{STORE_SHORT_NAME.slice(0, 1)}</span>
+            }
+          />
+          <span className="flex flex-col leading-none">
+            <span className="font-script text-[26px] leading-[0.8] text-brand">
+              {shortStoreName}
+            </span>
+            <span className="mt-1 text-[8px] font-semibold uppercase tracking-[0.22em] text-muted">
+              Owner console
+            </span>
           </span>
         </Link>
       </div>
 
       <nav className="flex-1 overflow-y-auto p-3">
-        <p className="px-2 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+        <p className="admin-nav-label px-2.5 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
           Manage
         </p>
-        <ul className="space-y-0.5">
-          {NAV.map((item) => (
-            <li key={item.href}>
-              <Link
-                href={item.href}
-                onClick={() => setOpen(false)}
-                className={`flex items-center gap-3 rounded-[6px] px-2.5 py-2 text-[13px] font-medium transition-colors ${
-                  isActive(item)
-                    ? "bg-brand-soft text-brand-ink"
-                    : "text-ink-soft hover:bg-raised hover:text-ink"
-                }`}
-              >
-                <span className={isActive(item) ? "text-brand" : "text-muted"}>
-                  <Icon name={item.icon} />
-                </span>
-                {item.label}
-              </Link>
-            </li>
-          ))}
+        <ul className="space-y-1">
+          {NAV.map((item) => {
+            const active = isActive(item);
+            return (
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  onClick={() => setOpen(false)}
+                  className={`admin-nav-link flex items-center gap-3 rounded-[10px] px-2.5 py-2 text-[13px] font-medium transition-all ${
+                    active
+                      ? "admin-nav-active bg-brand-soft text-brand-ink shadow-[0_10px_24px_-20px_rgba(194,47,104,0.65)]"
+                      : "text-ink-soft hover:bg-white/70 hover:text-ink"
+                  }`}
+                >
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+                      active
+                        ? "bg-white text-brand shadow-sm ring-1 ring-line"
+                        : "bg-white/60 text-muted"
+                    }`}
+                  >
+                    <Icon name={item.icon} />
+                  </span>
+                  {item.label}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </nav>
 
       <div className="border-t border-line p-3">
+        <div className="mb-2 flex items-center gap-2.5 rounded-[10px] px-2.5 py-2">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-ink text-[12px] font-semibold text-white ring-1 ring-line">
+            <AdminImage
+              src={adminAvatar}
+              fallbackSrc={logo}
+              alt={ownerName}
+              className="h-full w-full object-cover"
+              fallback={ownerInitial}
+            />
+          </span>
+          <span className="min-w-0 leading-tight">
+            <span className="block truncate text-[12px] font-semibold text-ink">
+              {ownerName}
+            </span>
+            <span className="block text-[10px] uppercase tracking-[0.14em] text-muted">
+              Owner
+            </span>
+          </span>
+        </div>
         <Link
           href="/"
           target="_blank"
@@ -149,45 +232,70 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-raised">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[236px] border-r border-line bg-surface lg:block">
+    <div className="admin-app min-h-screen bg-raised">
+      <aside className="admin-sidebar fixed inset-y-0 left-0 z-30 hidden w-[236px] border-r border-line bg-surface lg:block">
         {sidebar}
       </aside>
 
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[260px] bg-surface shadow-xl">
+          <aside className="admin-sidebar absolute inset-y-0 left-0 w-[260px] bg-surface shadow-xl">
             {sidebar}
           </aside>
         </div>
       )}
 
       <div className="lg:pl-[236px]">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface/95 px-4 backdrop-blur lg:px-8">
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="flex h-9 w-9 items-center justify-center rounded-[6px] text-ink hover:bg-raised lg:hidden"
-            aria-label="Open menu"
-          >
-            <span className="flex w-4 flex-col gap-1">
-              <span className="h-[1.5px] w-full bg-current" />
-              <span className="h-[1.5px] w-full bg-current" />
-              <span className="h-[1.5px] w-full bg-current" />
-            </span>
-          </button>
+        <header className="admin-topbar sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface/95 px-4 backdrop-blur lg:px-8">
+          <div className="flex items-center gap-2 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              className="flex h-9 w-9 items-center justify-center rounded-[6px] text-ink hover:bg-raised"
+              aria-label="Open menu"
+            >
+              <span className="flex w-4 flex-col gap-1">
+                <span className="h-[1.5px] w-full bg-current" />
+                <span className="h-[1.5px] w-full bg-current" />
+                <span className="h-[1.5px] w-full bg-current" />
+              </span>
+            </button>
+            <Link href="/admin" aria-label={topbarStoreName} className="flex shrink-0 items-center">
+              <AdminImage
+                src={logo}
+                alt={topbarStoreName}
+                className="h-8 w-8 rounded-full object-cover ring-1 ring-line"
+                fallback={
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-[13px] font-semibold text-white">
+                    {shortStoreName.slice(0, 1)}
+                  </span>
+                }
+              />
+            </Link>
+          </div>
 
           <p className="hidden text-[12px] text-muted lg:block">
-            {STORE_NAME} · owner console
+            {topbarStoreName} · owner console
           </p>
 
           <div className="flex items-center gap-3">
             <Link href="/" target="_blank" className="text-[12px] text-muted hover:text-ink">
               View store ↗
             </Link>
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-ink text-[11px] font-semibold text-white">
-              {STORE_SHORT_NAME.slice(0, 1)}
+            <span className="flex items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-ink text-[11px] font-semibold text-white ring-1 ring-line">
+                <AdminImage
+                  src={adminAvatar}
+                  fallbackSrc={logo}
+                  alt={ownerName}
+                  className="h-full w-full object-cover"
+                  fallback={ownerInitial}
+                />
+              </span>
+              <span className="hidden text-[12px] font-medium text-ink sm:inline">
+                {ownerName}
+              </span>
             </span>
           </div>
         </header>

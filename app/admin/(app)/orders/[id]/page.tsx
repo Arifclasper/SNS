@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CallLink } from "@/components/admin/CallLink";
+import { DeleteOrderButton } from "@/components/admin/DeleteOrderButton";
 import { DownloadReceiptOnLoad } from "@/components/admin/DownloadReceiptOnLoad";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { WhatsAppButton } from "@/components/admin/WhatsAppButton";
 import { getOrderById, getOrderItems } from "@/lib/queries";
 import { saveOrderTracking, updateOrderStatus } from "@/app/admin/actions";
 import {
@@ -53,35 +56,65 @@ export default async function OrderDetailPage({
         }`}
         action={
           <div className="flex flex-wrap items-center gap-2">
+            {order.status === "cancelled" ? (
+              <span
+                className="btn btn-secondary btn-sm opacity-50"
+                aria-disabled="true"
+                title="Reactivate this order before editing it"
+              >
+                Edit order
+              </span>
+            ) : (
+              <Link
+                href={`/admin/orders/${order.id}/edit`}
+                className="btn btn-secondary btn-sm"
+              >
+                Edit order
+              </Link>
+            )}
             <a
               href={`/api/admin/orders/${encodeURIComponent(order.id)}/receipt?inline=1`}
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-secondary btn-sm"
             >
-              Print receipt
+              Print customer (A4)
             </a>
             <a
               href={`/api/admin/orders/${encodeURIComponent(order.id)}/receipt`}
               className="btn btn-secondary btn-sm"
               download={`${order.code}.pdf`}
             >
-              Download receipt
+              Download customer (A4)
             </a>
-            <a href={`tel:${order.phone}`} className="btn btn-secondary btn-sm">
-              Call {order.phone}
+            <a
+              href={`/api/admin/orders/${encodeURIComponent(order.id)}/receipt?format=mini&inline=1`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-secondary btn-sm"
+            >
+              Print mini (admin)
             </a>
+            <a
+              href={`/api/admin/orders/${encodeURIComponent(order.id)}/receipt?format=mini`}
+              className="btn btn-secondary btn-sm"
+              download={`${order.code}-mini.pdf`}
+            >
+              Download mini
+            </a>
+            {order.phone && <CallLink phone={order.phone} />}
+            <WhatsAppButton order={order} />
           </div>
         }
       />
 
       {sp.updated && (
         <div className="mb-5 rounded-[6px] border border-success/25 bg-success-soft px-4 py-3 text-[13px] text-success">
-          Order status updated.
+          Order updated.
         </div>
       )}
       <DownloadReceiptOnLoad
-        href={`/api/admin/orders/${encodeURIComponent(order.id)}/receipt`}
+        href={`/api/admin/orders/${encodeURIComponent(order.id)}/receipt?format=mini`}
         auto={sp.print === "1"}
       />
 
@@ -156,13 +189,24 @@ export default async function OrderDetailPage({
               </div>
               <div>
                 <p className="text-[11px] uppercase tracking-[0.1em] text-muted">Phone</p>
-                <p className="mt-0.5 font-medium">{order.phone}</p>
+                <p className="mt-0.5 flex items-center gap-1 font-medium">
+                  {order.phone}
+                  {order.phone && <CallLink phone={order.phone} compact />}
+                </p>
               </div>
               <div className="sm:col-span-2">
                 <p className="text-[11px] uppercase tracking-[0.1em] text-muted">Address</p>
                 <p className="mt-0.5 font-medium">
                   {order.address}
                   {order.city ? `, ${order.city}` : ""}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.1em] text-muted">
+                  Delivery area
+                </p>
+                <p className="mt-0.5 font-medium">
+                  {order.delivery_zone === "outside" ? "Outside Dhaka" : "Inside Dhaka"}
                 </p>
               </div>
               {order.note && (
@@ -224,7 +268,7 @@ export default async function OrderDetailPage({
                   Save tracking
                 </button>
                 <button type="submit" name="intent" value="print" className="btn btn-primary btn-sm">
-                  Save &amp; download receipt
+                  Save &amp; download mini receipt
                 </button>
               </div>
             </form>
@@ -249,6 +293,24 @@ export default async function OrderDetailPage({
               Cancelling an order returns every item to stock automatically, and records it in
               the stock history.
             </p>
+          </section>
+
+          <section className="card border-danger/20 p-5">
+            <h2 className="text-[13px] font-semibold text-danger">Danger zone</h2>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Deleting this order restores stock only if the order was not already cancelled,
+              and removes the sale from Accounts. This cannot be undone.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-danger/20 bg-danger-soft/40 px-3 py-2">
+              <p className="text-[12px] text-ink-soft">
+                Delete order <span className="font-mono">{order.code}</span>
+              </p>
+              <DeleteOrderButton
+                id={order.id}
+                code={order.code}
+                returnTo="/admin/orders"
+              />
+            </div>
           </section>
 
           <section className="card p-5">

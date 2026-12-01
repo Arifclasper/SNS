@@ -15,26 +15,38 @@ import {
 } from "./models";
 import { getSettings } from "./queries";
 import { buildOrderCode, storeDayKey } from "./order-code";
+import { applyStockDelta, readStock } from "./stock";
 import { parseSizes } from "./utils";
 import type { Product as ProductRow, ProductColor as ProductColorRow } from "./types";
-import {
-  DEFAULT_FREE_SHIPPING_THRESHOLD,
-  DEFAULT_SHIPPING_FEE,
-  MAX_QTY_PER_LINE,
-} from "./config";
+import { MAX_QTY_PER_LINE } from "./config";
+import { deliveryFees, shippingForZone, type DeliveryZone } from "./delivery";
 
 export type NewOrderInput = {
   customer_name: string;
   phone: string;
   address: string;
   city: string;
+  delivery_zone?: DeliveryZone;
   note: string;
   items: { productId: string; qty: number; size?: string | null; colorId?: string | null }[];
+};
+
+export type UpdateOrderInput = {
+  customer_name: string;
+  phone: string;
+  address: string;
+  city: string;
+  delivery_zone: "dhaka" | "outside";
+  note?: string;
+  items: Array<{ productId: string; size?: string | null; colorId?: string | null; qty: number }>;
 };
 
 export type OrderResult =
   | { ok: true; code: string; token: string; total: number; orderId: string }
   | { ok: false; error: string };
+
+/** A rejected edit: the message is safe to show to the user. */
+class OrderEditRejected extends Error {}
 
 function isDuplicateKeyError(error: unknown): boolean {
   const candidate = error as { code?: number; cause?: { code?: number } } | null;
@@ -50,8 +62,9 @@ type OrderLine = {
 };
 
 /**
- * Creates an order, decrements stock and writes a stock movement per product,
- * all inside a single transaction.
+ * Creates an order, decrements the exact variant (size × colour) — or the
+ * legacy colour/product stock — and writes a stock movement per line, all
+ * inside a single transaction.
  *
  * The order code is allocated inside that transaction too, so the daily
  * counter and the order always move together: a failed insert rolls the
@@ -142,23 +155,66 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
     line.color = color.name;
   }
 
-  const stockNeeded = new Map<string, number>();
-  const colorNeeded = new Map<string, { productId: string; name: string; qty: number }>();
+  // Resolve the exact variant (or legacy product/colour) for every line before
+  // opening the transaction. Variant products are checked per size × colour
+  // pair; legacy products keep the previous product/colour totals and wording.
+  const modeByLine = new Map<OrderLine, "variant" | "legacy">();
+  const legacyProductNeeded = new Map<string, number>();
+  const legacyColorNeeded = new Map<
+    string,
+    { productId: string; name: string; qty: number }
+  >();
 
   for (const line of lines) {
-    stockNeeded.set(line.productId, (stockNeeded.get(line.productId) ?? 0) + line.qty);
+    const product = products.get(line.productId)!;
+    const stock = await readStock({
+      productId: line.productId,
+      colorId: line.colorId,
+      size: line.size,
+    });
+
+    if (stock.mode === "variant") {
+      modeByLine.set(line, "variant");
+      // Variant rows exist, but not for this exact pair — the combination is
+      // not offered even though the size and colour each exist on their own.
+      if (stock.missing) {
+        return {
+          ok: false,
+          error: line.colorId
+            ? `That size and colour combination is not available for “${product.name}”.`
+            : `That size is not available for “${product.name}”.`,
+        };
+      }
+      if (stock.before < line.qty) {
+        return {
+          ok: false,
+          error:
+            line.colorId && line.color
+              ? `Only ${Math.max(0, stock.before)} of “${product.name}” in ${line.color} left. Please adjust your cart.`
+              : `Only ${Math.max(0, stock.before)} of “${product.name}” left in stock. Please adjust your cart.`,
+        };
+      }
+      continue;
+    }
+
+    modeByLine.set(line, "legacy");
+    legacyProductNeeded.set(
+      line.productId,
+      (legacyProductNeeded.get(line.productId) ?? 0) + line.qty,
+    );
     if (line.colorId && line.color) {
-      const existing = colorNeeded.get(line.colorId);
+      const existing = legacyColorNeeded.get(line.colorId);
       if (existing) existing.qty += line.qty;
-      else colorNeeded.set(line.colorId, {
-        productId: line.productId,
-        name: line.color,
-        qty: line.qty,
-      });
+      else
+        legacyColorNeeded.set(line.colorId, {
+          productId: line.productId,
+          name: line.color,
+          qty: line.qty,
+        });
     }
   }
 
-  for (const [productId, qty] of stockNeeded) {
+  for (const [productId, qty] of legacyProductNeeded) {
     const product = products.get(productId)!;
     if (product.stock < qty) {
       return {
@@ -168,7 +224,7 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
     }
   }
 
-  for (const [colorId, need] of colorNeeded) {
+  for (const [colorId, need] of legacyColorNeeded) {
     const product = products.get(need.productId)!;
     const color = (colorsByProduct.get(need.productId) ?? []).find(
       (entry) => entry.id === colorId,
@@ -182,16 +238,14 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
   }
 
   const settings = await getSettings();
-  const shippingFee = Number(settings.shipping_fee ?? DEFAULT_SHIPPING_FEE);
-  const freeThreshold = Number(
-    settings.free_shipping_threshold ?? DEFAULT_FREE_SHIPPING_THRESHOLD,
-  );
+  const fees = deliveryFees(settings);
+  const zone: DeliveryZone = input.delivery_zone === "outside" ? "outside" : "dhaka";
 
   let subtotal = 0;
   for (const line of lines) {
     subtotal += products.get(line.productId)!.price * line.qty;
   }
-  const shipping = subtotal >= freeThreshold ? 0 : shippingFee;
+  const shipping = shippingForZone(fees, zone, subtotal);
   const total = subtotal + shipping;
 
   const now = new Date();
@@ -204,119 +258,101 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         created = await withTransaction(async (session) => {
-      // 1. Allocate the next number for today (store timezone).
-      const day = storeDayKey(now);
-      const counter = await Counter.findOneAndUpdate(
-        { _id: `order-day:${day}` },
-        { $inc: { last_value: 1 } },
-        { upsert: true, returnDocument: "after", session },
-      ).lean();
-      const sequence = Number(counter?.last_value ?? 1) || 1;
-      const code = buildOrderCode(now, sequence);
+          // 1. Allocate the next number for today (store timezone).
+          const day = storeDayKey(now);
+          const counter = await Counter.findOneAndUpdate(
+            { _id: `order-day:${day}` },
+            { $inc: { last_value: 1 } },
+            { upsert: true, returnDocument: "after", session },
+          ).lean();
+          const sequence = Number(counter?.last_value ?? 1) || 1;
+          const code = buildOrderCode(now, sequence);
 
-      // 2. Write the order.
-      const orderId = new mongoose.Types.ObjectId();
-      await Order.create(
-        [
-          {
-            _id: orderId,
-            code,
-            public_token: publicToken,
-            customer_name: input.customer_name,
-            phone: input.phone,
-            address: input.address,
-            city: input.city,
-            note: input.note || null,
-            status: "new",
-            subtotal,
-            shipping,
-            total,
-            created_at: createdAt,
-          },
-        ],
-        { session },
-      );
-
-      // 3. One row per product + size + colour, keeping the exact variant ordered.
-      await OrderItem.insertMany(
-        lines.map((line) => {
-          const product = products.get(line.productId)!;
-          return {
-            order_id: orderId,
-            product_id: toObjectId(line.productId),
-            name: product.name,
-            sku: product.sku,
-            size: line.size,
-            color: line.color,
-            color_id: toObjectId(line.colorId),
-            unit_price: product.price,
-            qty: line.qty,
-          };
-        }),
-        { session },
-      );
-
-      // 4. Decrement the exact colour quantities first, guarded so two
-      //    simultaneous checkouts cannot oversell a colour.
-      for (const [colorId, need] of colorNeeded) {
-        const product = products.get(need.productId)!;
-        const res = await ProductColor.updateOne(
-          {
-            _id: toObjectId(colorId),
-            product_id: toObjectId(need.productId),
-            stock: { $gte: need.qty },
-          },
-          { $inc: { stock: -need.qty } },
-          { session },
-        );
-        if (res.matchedCount === 0) {
-          throw new Error(`OUT_OF_STOCK:${product.name}`);
-        }
-        await StockMove.create(
-          [
-            {
-              product_id: toObjectId(need.productId),
-              delta: -need.qty,
-              reason: "sold",
-              note: `Order ${code}`,
-              color: need.name,
-              order_id: orderId,
-              created_at: createdAt,
-            },
-          ],
-          { session },
-        );
-      }
-
-      // 5. Decrement the product total. Products without colours also get a
-      //    stock-move row here; coloured products already wrote one per colour.
-      for (const [productId, qty] of stockNeeded) {
-        const product = products.get(productId)!;
-        const res = await Product.updateOne(
-          { _id: toObjectId(productId), stock: { $gte: qty } },
-          { $inc: { stock: -qty }, $set: { updated_at: createdAt } },
-          { session },
-        );
-        if (res.matchedCount === 0) {
-          throw new Error(`OUT_OF_STOCK:${product.name}`);
-        }
-        if ((colorsByProduct.get(productId)?.length ?? 0) === 0) {
-          await StockMove.create(
+          // 2. Write the order.
+          const orderId = new mongoose.Types.ObjectId();
+          await Order.create(
             [
               {
-                product_id: toObjectId(productId),
-                delta: -qty,
-                reason: "sold",
-                note: `Order ${code}`,
-                color: null,
-                order_id: orderId,
+                _id: orderId,
+                code,
+                public_token: publicToken,
+                customer_name: input.customer_name,
+                phone: input.phone,
+                address: input.address,
+                city: input.city,
+                delivery_zone: zone,
+                note: input.note || null,
+                status: "new",
+                subtotal,
+                shipping,
+                total,
                 created_at: createdAt,
+                updated_at: createdAt,
               },
             ],
             { session },
           );
-        }
-      }
+
+          // 3. One row per product + size + colour, keeping the exact variant ordered.
+          await OrderItem.insertMany(
+            lines.map((line) => {
+              const product = products.get(line.productId)!;
+              return {
+                order_id: orderId,
+                product_id: toObjectId(line.productId),
+                name: product.name,
+                sku: product.sku,
+                size: line.size,
+                color: line.color,
+                color_id: toObjectId(line.colorId),
+                unit_price: product.price,
+                qty: line.qty,
+              };
+            }),
+            { session },
+          );
+
+          // 4. Decrement the exact variant (or legacy colour/product) for each
+          //    line. applyStockDelta guards the write so two simultaneous
+          //    checkouts cannot oversell; a failed guard means the cart moved.
+          for (const line of lines) {
+            const product = products.get(line.productId)!;
+            const variantMode = modeByLine.get(line) === "variant";
+            try {
+              await applyStockDelta(
+                {
+                  productId: line.productId,
+                  colorId: line.colorId,
+                  size: variantMode ? line.size : null,
+                },
+                -line.qty,
+                session,
+              );
+            } catch (error) {
+              if (error instanceof Error && error.message === "STOCK_CHANGED") {
+                throw new Error(`OUT_OF_STOCK:${product.name}`);
+              }
+              throw error;
+            }
+
+            // One move per ordered line: a variant row, a legacy colour, or the
+            // product itself when it has neither sizes nor colours.
+            await StockMove.create(
+              [
+                {
+                  product_id: toObjectId(line.productId),
+                  delta: -line.qty,
+                  reason: "sold",
+                  note: `Order ${code}`,
+                  color: line.color,
+                  size: variantMode ? line.size : null,
+                  order_id: orderId,
+                  created_at: createdAt,
+                },
+              ],
+              { session },
+            );
+          }
 
           return { code, orderId };
         });
@@ -369,7 +405,7 @@ export async function setOrderStatus(
   id: string,
   status: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const allowed = ["new", "confirmed", "shipped", "delivered", "cancelled"];
+  const allowed = ["new", "confirmed", "packed", "shipped", "delivered", "cancelled"];
   if (!isObjectId(id) || !allowed.includes(status)) {
     return { ok: false, error: "Invalid status." };
   }
@@ -388,21 +424,28 @@ export async function setOrderStatus(
         for (const item of items) {
           if (!item.product_id) continue;
 
-          // Put the quantity back on the exact colour when that colour still
-          // exists; the product total is always restored as well.
-          if (item.color_id) {
-            await ProductColor.updateOne(
-              { _id: item.color_id, product_id: item.product_id },
-              { $inc: { stock: item.qty } },
-              { session },
+          // Put the quantity back on the exact variant that was sold. Legacy
+          // orders (products without variants) are handled by the legacy branch
+          // inside applyStockDelta, which also restores the product total.
+          try {
+            await applyStockDelta(
+              {
+                productId: String(item.product_id),
+                colorId: item.color_id ? String(item.color_id) : null,
+                size: item.size ?? null,
+              },
+              item.qty,
+              session,
             );
+          } catch (error) {
+            if (error instanceof Error && error.message === "STOCK_CHANGED") {
+              // The product/variant was removed after the sale; keep
+              // cancelling the remaining lines instead of failing the order.
+              continue;
+            }
+            throw error;
           }
 
-          await Product.updateOne(
-            { _id: item.product_id },
-            { $inc: { stock: item.qty }, $set: { updated_at: now } },
-            { session },
-          );
           await StockMove.create(
             [
               {
@@ -411,6 +454,7 @@ export async function setOrderStatus(
                 reason: "return",
                 note: `Cancelled ${order.code}`,
                 color: item.color ?? null,
+                size: item.size ?? null,
                 order_id: order._id,
                 created_at: now,
               },
@@ -418,7 +462,11 @@ export async function setOrderStatus(
             { session },
           );
         }
-        await Order.updateOne({ _id: order._id }, { $set: { status } }, { session });
+        await Order.updateOne(
+          { _id: order._id },
+          { $set: { status, updated_at: now } },
+          { session },
+        );
       });
     } catch {
       return { ok: false, error: "Could not cancel the order." };
@@ -426,6 +474,451 @@ export async function setOrderStatus(
     return { ok: true };
   }
 
-  await Order.updateOne({ _id: id }, { $set: { status } });
+  await Order.updateOne({ _id: id }, { $set: { status, updated_at: now } });
   return { ok: true };
+}
+
+/**
+ * Deletes an order and its line items. Unless the order was already cancelled
+ * (which returned its stock when the status changed), every item is put back on
+ * the exact variant/colour it was sold from first, and the restore is recorded
+ * in the stock history.
+ */
+export async function deleteOrder(
+  orderId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!isObjectId(orderId)) return { ok: false, error: "Order not found." };
+
+  await ready();
+
+  const order = await Order.findOne({ _id: orderId }).lean();
+  if (!order) return { ok: false, error: "Order not found." };
+
+  const now = new Date().toISOString();
+
+  try {
+    await withTransaction(async (session) => {
+      // Clear the sale's existing movements before restoring, so the return
+      // moves written below are the ones left in the stock history.
+      await StockMove.deleteMany({ order_id: order._id }, { session });
+
+      if (order.status !== "cancelled") {
+        const items = await OrderItem.find({ order_id: order._id })
+          .session(session)
+          .lean();
+
+        for (const item of items) {
+          if (!item.product_id) continue;
+
+          // Put the quantity back on the exact variant that was sold. Legacy
+          // orders (products without variants) are handled by the legacy branch
+          // inside applyStockDelta, which also restores the product total.
+          try {
+            await applyStockDelta(
+              {
+                productId: String(item.product_id),
+                colorId: item.color_id ? String(item.color_id) : null,
+                size: item.size ?? null,
+              },
+              item.qty,
+              session,
+            );
+          } catch (error) {
+            if (error instanceof Error && error.message === "STOCK_CHANGED") {
+              // The product/variant was removed after the sale; delete the
+              // order without restoring that line.
+              continue;
+            }
+            throw error;
+          }
+
+          await StockMove.create(
+            [
+              {
+                product_id: item.product_id,
+                delta: item.qty,
+                reason: "return",
+                note: `Order deleted ${order.code}`,
+                color: item.color ?? null,
+                size: item.size ?? null,
+                // The order document is deleted below, so the audit row must not
+                // keep a foreign key to it (db:verify would flag an orphan).
+                order_id: null,
+                created_at: now,
+              },
+            ],
+            { session },
+          );
+        }
+      }
+
+      await OrderItem.deleteMany({ order_id: order._id }, { session });
+      await Order.deleteOne({ _id: order._id }, { session });
+    });
+  } catch {
+    return { ok: false, error: "Could not delete the order." };
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Replaces an order's customer details and line items.
+ *
+ * Stock is restored for the current items first, then the replacement lines
+ * are checked against the live (restored) stock, written to the order and
+ * taken from stock — all in one transaction, so a rejected edit leaves both
+ * the order and the stock untouched.
+ */
+export async function updateOrder(
+  orderId: string,
+  input: UpdateOrderInput,
+): Promise<{ ok: true; orderId: string } | { ok: false; error: string }> {
+  if (!isObjectId(orderId)) return { ok: false, error: "Order not found." };
+
+  await ready();
+
+  const order = await Order.findOne({ _id: orderId }).lean();
+  if (!order) return { ok: false, error: "Order not found." };
+
+  // A cancelled order already returned its stock. Editing it would take stock
+  // that was never re-reserved, so require a status change first.
+  if (order.status === "cancelled") {
+    return {
+      ok: false,
+      error: "This order was cancelled. Change its status before editing.",
+    };
+  }
+
+  const customerName = String(input.customer_name ?? "").trim();
+  const phone = String(input.phone ?? "").trim();
+  const address = String(input.address ?? "").trim();
+  const city = String(input.city ?? "").trim();
+  const note = String(input.note ?? "").trim();
+
+  if (!customerName) return { ok: false, error: "Please enter your full name." };
+  if (!phone) return { ok: false, error: "Enter a valid phone number." };
+  if (!address) return { ok: false, error: "Please enter a delivery address." };
+  if (!city) return { ok: false, error: "Please enter your city or area." };
+
+  if (input.delivery_zone !== "dhaka" && input.delivery_zone !== "outside") {
+    return { ok: false, error: "Choose a delivery area." };
+  }
+  const zone: DeliveryZone = input.delivery_zone;
+
+  // Normalise and merge exactly like createOrder, so editing an order uses the
+  // same line identity and clamping rules as placing one.
+  const merged = new Map<string, OrderLine>();
+  for (const item of input.items ?? []) {
+    if (!isObjectId(item.productId)) continue;
+    const productId = String(item.productId);
+    const qty = Math.max(1, Math.min(MAX_QTY_PER_LINE, Math.trunc(Number(item.qty) || 1)));
+    const size = item.size ? String(item.size).replace(/\s+/g, " ").trim().slice(0, 40) : null;
+    const colorId = isObjectId(item.colorId) ? String(item.colorId) : null;
+    const key = `${productId}::${size ?? ""}::${colorId ?? ""}`;
+    const existing = merged.get(key);
+    if (existing) existing.qty += qty;
+    else merged.set(key, { productId, qty, size: size || null, colorId, color: null });
+  }
+
+  if (merged.size === 0) return { ok: false, error: "Your cart is empty." };
+
+  const lines = [...merged.values()];
+  const ids = [...new Set(lines.map((line) => line.productId))];
+
+  // Load the products and their colours once, mirroring createOrder's
+  // product/colour validation and its user-facing messages.
+  const products = new Map<string, ProductRow>();
+  const colorsByProduct = new Map<string, ProductColorRow[]>();
+
+  const productRows = await Product.find({ _id: { $in: ids } }).lean();
+  for (const row of productRows) {
+    const dto = productDTO(row);
+    if (dto) products.set(dto.id, dto as ProductRow);
+  }
+
+  const colorRows = await ProductColor.find({ product_id: { $in: ids } })
+    .sort({ position: 1, _id: 1 })
+    .lean();
+  for (const row of colorRows) {
+    const dto = productColorDTO(row);
+    if (!dto) continue;
+    const list = colorsByProduct.get(dto.product_id);
+    if (list) list.push(dto as ProductColorRow);
+    else colorsByProduct.set(dto.product_id, [dto as ProductColorRow]);
+  }
+
+  for (const line of lines) {
+    const product = products.get(line.productId);
+    if (!product || product.status !== "active") {
+      return { ok: false, error: "One of the items is no longer available. Please review your cart." };
+    }
+  }
+
+  for (const line of lines) {
+    const product = products.get(line.productId)!;
+    const allowedSizes = parseSizes(product.sizes);
+    if (allowedSizes.length === 0) {
+      line.size = null;
+    } else {
+      if (!line.size) {
+        return { ok: false, error: `Choose a size for “${product.name}”.` };
+      }
+      if (!allowedSizes.includes(line.size)) {
+        return { ok: false, error: `That size is not available for “${product.name}”.` };
+      }
+    }
+
+    const colors = colorsByProduct.get(line.productId) ?? [];
+    if (colors.length === 0) {
+      line.colorId = null;
+      line.color = null;
+      continue;
+    }
+    if (!line.colorId) {
+      return { ok: false, error: `Choose a colour for “${product.name}”.` };
+    }
+    const color = colors.find((entry) => entry.id === line.colorId);
+    if (!color) {
+      return { ok: false, error: `That colour is not available for “${product.name}”.` };
+    }
+    line.color = color.name;
+  }
+
+  // Settings are read once, outside the transaction; the shipping fee is
+  // recomputed from the new subtotal.
+  const settings = await getSettings();
+  const fees = deliveryFees(settings);
+
+  let subtotal = 0;
+  for (const line of lines) {
+    subtotal += products.get(line.productId)!.price * line.qty;
+  }
+  const shipping = shippingForZone(fees, zone, subtotal);
+  const total = subtotal + shipping;
+
+  const now = new Date().toISOString();
+
+  try {
+    await withTransaction(async (session) => {
+      // 1. Restore the current items first, so the replacement lines can
+      //    reuse their own stock (and see the true live availability).
+      const oldItems = await OrderItem.find({ order_id: order._id })
+        .session(session)
+        .lean();
+
+      for (const item of oldItems) {
+        if (!item.product_id) continue;
+
+        await applyStockDelta(
+          {
+            productId: String(item.product_id),
+            colorId: item.color_id ? String(item.color_id) : null,
+            size: item.size ?? null,
+          },
+          item.qty,
+          session,
+        );
+
+        await StockMove.create(
+          [
+            {
+              product_id: item.product_id,
+              delta: item.qty,
+              reason: "return",
+              note: `Order edited ${order.code}`,
+              color: item.color ?? null,
+              size: item.size ?? null,
+              order_id: order._id,
+              created_at: now,
+            },
+          ],
+          { session },
+        );
+      }
+
+      // 2. Validate the replacement lines against live stock, after the
+      //    restore. Cumulative counters stop two lines from overselling the
+      //    same target. A rejection throws so the restore is rolled back.
+      const modeByLine = new Map<OrderLine, "variant" | "legacy">();
+      const variantNeeded = new Map<string, number>();
+      const legacyProductNeeded = new Map<string, number>();
+      const legacyColorNeeded = new Map<
+        string,
+        { productId: string; name: string; qty: number }
+      >();
+
+      for (const line of lines) {
+        const product = products.get(line.productId)!;
+        const stock = await readStock(
+          {
+            productId: line.productId,
+            colorId: line.colorId,
+            size: line.size,
+          },
+          session,
+        );
+
+        if (stock.mode === "variant") {
+          modeByLine.set(line, "variant");
+
+          if (stock.missing) {
+            throw new OrderEditRejected(
+              line.colorId
+                ? `That size and colour combination is not available for “${product.name}”.`
+                : `That size is not available for “${product.name}”.`,
+            );
+          }
+
+          const key = `${line.productId}::${line.size ?? ""}::${line.colorId ?? ""}`;
+          const used = variantNeeded.get(key) ?? 0;
+          const left = Math.max(0, stock.before - used);
+          if (left < line.qty) {
+            throw new OrderEditRejected(
+              line.colorId && line.color
+                ? `Only ${left} of “${product.name}” in ${line.color} left. Please adjust your cart.`
+                : `Only ${left} of “${product.name}” left in stock. Please adjust your cart.`,
+            );
+          }
+          variantNeeded.set(key, used + line.qty);
+          continue;
+        }
+
+        modeByLine.set(line, "legacy");
+        legacyProductNeeded.set(
+          line.productId,
+          (legacyProductNeeded.get(line.productId) ?? 0) + line.qty,
+        );
+        if (line.colorId && line.color) {
+          const existing = legacyColorNeeded.get(line.colorId);
+          if (existing) existing.qty += line.qty;
+          else
+            legacyColorNeeded.set(line.colorId, {
+              productId: line.productId,
+              name: line.color,
+              qty: line.qty,
+            });
+        }
+      }
+
+      for (const [productId, qty] of legacyProductNeeded) {
+        const product = products.get(productId)!;
+        const stock = await readStock({ productId }, session);
+        const left = Math.max(0, stock.before);
+        if (left < qty) {
+          throw new OrderEditRejected(
+            `Only ${left} of “${product.name}” left in stock. Please adjust your cart.`,
+          );
+        }
+      }
+
+      for (const [colorId, need] of legacyColorNeeded) {
+        const product = products.get(need.productId)!;
+        const stock = await readStock(
+          { productId: need.productId, colorId },
+          session,
+        );
+        const left = Math.max(0, stock.before);
+        if (left < need.qty) {
+          throw new OrderEditRejected(
+            `Only ${left} of “${product.name}” in ${need.name} left. Please adjust your cart.`,
+          );
+        }
+      }
+
+      // 3. Replace the line items, keeping the current product price as the
+      //    price snapshot for the edited order.
+      await OrderItem.deleteMany({ order_id: order._id }, { session });
+      await OrderItem.insertMany(
+        lines.map((line) => {
+          const product = products.get(line.productId)!;
+          return {
+            order_id: order._id,
+            product_id: toObjectId(line.productId),
+            name: product.name,
+            sku: product.sku,
+            size: line.size,
+            color: line.color,
+            color_id: toObjectId(line.colorId),
+            unit_price: product.price,
+            qty: line.qty,
+          };
+        }),
+        { session },
+      );
+
+      // 4. Take the new stock and record one sale movement per line.
+      for (const line of lines) {
+        const product = products.get(line.productId)!;
+        const variantMode = modeByLine.get(line) === "variant";
+        try {
+          await applyStockDelta(
+            {
+              productId: line.productId,
+              colorId: line.colorId,
+              size: variantMode ? line.size : null,
+            },
+            -line.qty,
+            session,
+          );
+        } catch (error) {
+          if (error instanceof Error && error.message === "STOCK_CHANGED") {
+            throw new Error(`OUT_OF_STOCK:${product.name}`);
+          }
+          throw error;
+        }
+
+        await StockMove.create(
+          [
+            {
+              product_id: toObjectId(line.productId),
+              delta: -line.qty,
+              reason: "sold",
+              note: `Order edited ${order.code}`,
+              color: line.color,
+              size: variantMode ? line.size : null,
+              order_id: order._id,
+              created_at: now,
+            },
+          ],
+          { session },
+        );
+      }
+
+      // 5. Update only the editable fields. The code, public token, status,
+      //    tracking, courier and created_at stay untouched.
+      await Order.updateOne(
+        { _id: order._id },
+        {
+          $set: {
+            customer_name: customerName,
+            phone,
+            address,
+            city,
+            delivery_zone: zone,
+            note: note || null,
+            subtotal,
+            shipping,
+            total,
+            updated_at: now,
+          },
+        },
+        { session },
+      );
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("OUT_OF_STOCK:")) {
+      const name = error.message.slice("OUT_OF_STOCK:".length);
+      return {
+        ok: false,
+        error: `“${name}” just went out of stock. Please adjust your cart.`,
+      };
+    }
+    if (error instanceof OrderEditRejected) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: false, error: "Could not update the order." };
+  }
+
+  return { ok: true, orderId: String(order._id) };
 }

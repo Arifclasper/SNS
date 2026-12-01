@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { CallLink } from "@/components/admin/CallLink";
+import { DeleteOrderButton } from "@/components/admin/DeleteOrderButton";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { WhatsAppButton } from "@/components/admin/WhatsAppButton";
 import { getOrderCounts, listOrders } from "@/lib/queries";
 import {
   formatDateTime,
@@ -94,7 +97,7 @@ export default async function OrdersPage({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="data-table min-w-[880px]">
+            <table className="data-table min-w-[1000px]">
               <thead>
                 <tr>
                   <th>Order</th>
@@ -103,6 +106,7 @@ export default async function OrdersPage({
                   <th className="text-right">Total</th>
                   <th>Status</th>
                   <th className="text-right">Placed</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -118,7 +122,12 @@ export default async function OrdersPage({
                     </td>
                     <td>
                       <p className="text-[13px] font-medium text-ink">{order.customer_name}</p>
-                      <p className="text-[11px] text-muted">{order.phone}</p>
+                      {order.phone && (
+                        <span className="mt-0.5 flex items-center gap-0.5 text-[11px] tabular-nums text-muted">
+                          {order.phone}
+                          <CallLink phone={order.phone} compact />
+                        </span>
+                      )}
                     </td>
                     <td className="text-center text-[12px] tabular-nums">
                       {(order as unknown as { item_count: number }).item_count}
@@ -133,6 +142,37 @@ export default async function OrdersPage({
                     </td>
                     <td className="text-right text-[11px] text-muted">
                       {formatDateTime(order.created_at)}
+                    </td>
+                    <td>
+                      <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                        <a
+                          href={`/api/admin/orders/${encodeURIComponent(order.id)}/receipt?format=mini&inline=1`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-ghost btn-sm"
+                          title="Print mini receipt (80mm)"
+                        >
+                          Mini
+                        </a>
+                        <Link
+                          href={`/admin/orders/${order.id}`}
+                          className="btn btn-ghost btn-sm"
+                        >
+                          View
+                        </Link>
+                        <Link
+                          href={`/admin/orders/${order.id}/edit`}
+                          className="btn btn-ghost btn-sm"
+                        >
+                          Edit
+                        </Link>
+                        <WhatsAppButton order={order} compact />
+                        <DeleteOrderButton
+                          id={order.id}
+                          code={order.code}
+                          returnTo="/admin/orders"
+                        />
+                      </div>
                     </td>
                   </tr>
                 ))}

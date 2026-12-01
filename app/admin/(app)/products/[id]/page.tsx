@@ -2,7 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { ProductForm } from "@/components/admin/ProductForm";
-import { getCategories, getProductById, getProductColors } from "@/lib/queries";
+import {
+  getCategories,
+  getProductById,
+  getProductColors,
+  getProductVariants,
+} from "@/lib/queries";
 
 export const metadata = { title: "Edit product" };
 
@@ -15,7 +20,10 @@ export default async function EditProductPage({
   const product = await getProductById(id);
   if (!product) notFound();
 
-  const colors = await getProductColors(product.id);
+  const [colors, variants] = await Promise.all([
+    getProductColors(product.id),
+    getProductVariants(product.id),
+  ]);
 
   const categories = (await getCategories()).map((c) => ({
     id: c.id,
@@ -47,7 +55,12 @@ export default async function EditProductPage({
           </Link>
         }
       />
-      <ProductForm product={plain} initialColors={colors} categories={categories} />
+      <ProductForm
+        product={plain}
+        initialColors={colors}
+        initialVariants={variants}
+        categories={categories}
+      />
     </>
   );
 }

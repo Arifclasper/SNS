@@ -118,6 +118,15 @@ try {
         hasTotal: confirmHtml.includes(Number(order.total).toLocaleString("en-US")),
       };
 
+      const receipt = await fetch(`${base}/api/orders/${token}/receipt`);
+      const receiptBytes = Buffer.from(await receipt.arrayBuffer());
+      results.receipt = {
+        status: receipt.status,
+        contentType: receipt.headers.get("content-type"),
+        bytes: receiptBytes.length,
+        isPdf: receiptBytes.subarray(0, 4).toString() === "%PDF",
+      };
+
       // 4. Clean up so the database starts empty again.
       await db.collection("orders").deleteOne({ _id: order._id });
       await db.collection("order_items").deleteMany({ order_id: order._id });
@@ -146,7 +155,12 @@ try {
   }
 
   console.log(JSON.stringify(results, null, 2));
-  if (!results.token || results.cleaned === false || results.stockReset === false) {
+  if (
+    !results.token ||
+    results.cleaned === false ||
+    results.stockReset === false ||
+    results.receipt?.isPdf !== true
+  ) {
     process.exitCode = 1;
   }
 } finally {

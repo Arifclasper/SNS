@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { isObjectId } from "@/lib/models";
 import { createOrder } from "@/lib/orders";
+import type { DeliveryZone } from "@/lib/delivery";
 
 export type CheckoutState = {
   error?: string;
@@ -13,11 +14,15 @@ export async function placeOrder(
   _prev: CheckoutState,
   formData: FormData,
 ): Promise<CheckoutState> {
+  const deliveryZone: DeliveryZone =
+    formData.get("delivery_zone") === "outside" ? "outside" : "dhaka";
+
   const raw = {
     customer_name: String(formData.get("customer_name") ?? "").trim(),
     phone: String(formData.get("phone") ?? "").trim(),
     address: String(formData.get("address") ?? "").trim(),
     city: String(formData.get("city") ?? "").trim(),
+    delivery_zone: deliveryZone,
     note: String(formData.get("note") ?? "").trim(),
     items: String(formData.get("items") ?? ""),
   };

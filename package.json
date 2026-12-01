@@ -6,9 +6,17 @@
     "node": ">=20.19.0"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "db:backup": "node scripts/backup-mongo.mjs",
+    "db:clone": "node scripts/clone-mongo.mjs",
+    "db:verify": "node scripts/db-verify.mjs",
+    "db:optimize": "node scripts/db-optimize.mjs",
+    "db:positions": "node scripts/backfill-product-positions.mjs",
+    "db:seed-reviews": "node scripts/seed-reviews.mjs",
+    "img:audit": "node scripts/image-audit.mjs",
+    "img:import": "node scripts/image-import.mjs"
   },
   "dependencies": {
     "cloudinary": "^2.11.0",

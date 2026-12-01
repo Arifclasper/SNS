@@ -9,6 +9,10 @@ import {
 } from "@/lib/queries";
 import { STOREFRONT_PAGE_SIZE } from "@/lib/config";
 
+export const revalidate = 300;
+
+const STOREFRONT_SORTS = new Set(["manual", "newest", "name-asc", "price-asc", "price-desc"]);
+
 export async function generateMetadata({
   params,
 }: {
@@ -37,7 +41,8 @@ export default async function CategoryPage({
     ? tree.find((root) => root.id === category.parent_id)
     : null;
 
-  const sort = typeof sp.sort === "string" ? sp.sort : "newest";
+  const sortParam = typeof sp.sort === "string" ? sp.sort : "";
+  const sort = STOREFRONT_SORTS.has(sortParam) ? sortParam : "manual";
   const page = Math.max(1, Number(sp.page) || 1);
   const ids = await getCategoryIdsForSlug(slug);
   const result = await listProducts({

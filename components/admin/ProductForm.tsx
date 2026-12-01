@@ -1,11 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useActionState, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Fragment, useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { saveProduct, type AdminState } from "@/app/admin/actions";
+import {
+  createSubcategory,
+  saveProduct,
+  type AdminState,
+  type SubcategoryState,
+} from "@/app/admin/actions";
 import { ImagePicker } from "@/components/admin/ImagePicker";
 import { ProductArt } from "@/components/ProductArt";
+import { ProductVideoPlayer } from "@/components/ProductVideoPlayer";
+import { needsFacebookResolve, resolveVideoSource } from "@/lib/video";
 import {
   cleanColorName,
   colorNameFromFilename,
@@ -15,16 +23,29 @@ import {
   parseSizes,
 } from "@/lib/utils";
 import { IMAGE_ACCEPT, uploadImageFile } from "@/lib/upload-image";
-import type { Product, ProductColor } from "@/lib/types";
+import type { Product, ProductColor, ProductVariant } from "@/lib/types";
 
 type CategoryOption = { id: string; name: string; parent_id: string | null };
 
 type ColorDraft = {
+  /** Stable local key so matrix cells survive reordering and renaming. */
+  key: string;
   id?: string;
   name: string;
   image: string;
-  stock: string;
 };
+
+type VariantPayload = {
+  color: number | null;
+  size: string | null;
+  stock: number;
+};
+
+const NO_COLOR_KEY = "__no_colour__";
+
+function cellKey(colorKey: string, size: string) {
+  return `${colorKey}|${size}`;
+}
 
 function Submit() {
   const { pending } = useFormStatus();
@@ -43,41 +64,166 @@ function ErrorText({ message }: { message?: string }) {
 export function ProductForm({
   product,
   initialColors = [],
+  initialVariants = [],
   categories,
 }: {
   product?: Product | null;
   initialColors?: ProductColor[];
+  initialVariants?: ProductVariant[];
   categories: CategoryOption[];
 }) {
   const [state, formAction] = useActionState<AdminState, FormData>(saveProduct, {});
   const [name, setName] = useState(product?.name ?? "");
   const [image, setImage] = useState(product?.image ?? "");
+  const initialVideos = (
+    product?.video_urls?.length
+      ? product.video_urls
+      : product?.video_url
+        ? [product.video_url]
+        : []
+  ).filter(Boolean);
+
+  const [videos, setVideos] = useState<string[]>(
+    initialVideos.length ? initialVideos : [""],
+  );
+  const [previewIndex, setPreviewIndex] = useState(0);
+
+  const router = useRouter();
+  const [categoryList, setCategoryList] = useState<CategoryOption[]>(categories);
+  const [categoryId, setCategoryId] = useState(
+    product?.category_id ? String(product.category_id) : "",
+  );
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickName, setQuickName] = useState("");
+  const [quickParent, setQuickParent] = useState("");
+  const [quickState, quickAction, quickPending] = useActionState<
+    SubcategoryState,
+    FormData
+  >(createSubcategory, {});
+  const handledQuickId = useRef<string | null>(null);
   const [sizes, setSizes] = useState<string[]>(() => parseSizes(product?.sizes));
   const [colors, setColors] = useState<ColorDraft[]>(() =>
     initialColors.map((color) => ({
+      key: `id:${color.id}`,
       id: color.id,
       name: color.name,
       image: color.image ?? "",
-      stock: String(color.stock),
     })),
   );
+  const [cells, setCells] = useState<Record<string, string>>(() => {
+    const colorKeys = new Map<string, string>();
+    for (const color of initialColors) {
+      colorKeys.set(`id:${color.id}`, `id:${color.id}`);
+      colorKeys.set(cleanColorName(color.name).toLowerCase(), `id:${color.id}`);
+    }
+
+    const next: Record<string, string> = {};
+    for (const variant of initialVariants) {
+      const size = (variant.size ?? "").trim();
+      const colorKey = variant.color_id
+        ? (colorKeys.get(variant.color_id) ?? `id:${variant.color_id}`)
+        : variant.color_name
+          ? (colorKeys.get(cleanColorName(variant.color_name).toLowerCase()) ?? NO_COLOR_KEY)
+          : NO_COLOR_KEY;
+      next[cellKey(colorKey, size)] = String(
+        Math.max(0, Math.trunc(Number(variant.stock) || 0)),
+      );
+    }
+    return next;
+  });
+  const colorSeed = useRef(0);
+  const nextColorKey = () => {
+    colorSeed.current += 1;
+    return `new:${colorSeed.current}`;
+  };
 
   const bulkInputRef = useRef<HTMLInputElement>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkProgress, setBulkProgress] = useState({ done: 0, total: 0 });
   const [bulkError, setBulkError] = useState("");
 
-  const roots = categories.filter((c) => c.parent_id === null);
+  const roots = categoryList.filter((c) => c.parent_id === null);
+  const previewVideo = videos[previewIndex] ?? "";
+  const videoSource = resolveVideoSource(previewVideo);
+
+  useEffect(() => {
+    if (!quickState.id || !quickState.name) return;
+    if (handledQuickId.current === quickState.id) return;
+    handledQuickId.current = quickState.id;
+
+    setCategoryList((current) =>
+      current.some((entry) => entry.id === quickState.id)
+        ? current
+        : [
+            ...current,
+            {
+              id: quickState.id!,
+              name: quickState.name!,
+              parent_id: quickState.parentId ?? null,
+            },
+          ],
+    );
+    setCategoryId(quickState.id);
+    setQuickName("");
+    setQuickOpen(false);
+    router.refresh();
+  }, [quickState, router]);
+
+  function openQuickCreate() {
+    const selected = categoryList.find((entry) => entry.id === categoryId) ?? null;
+    const parent = selected ? (selected.parent_id ?? selected.id) : "";
+    setQuickParent(
+      roots.some((root) => root.id === parent) ? parent : (roots[0]?.id ?? ""),
+    );
+    setQuickOpen(true);
+  }
   const cleanSizes = normalizeSizes(sizes);
   const cleanColors = colors
     .map((color) => ({
+      key: color.key,
       id: color.id,
       name: cleanColorName(color.name),
       image: color.image.trim(),
-      stock: Math.max(0, Math.trunc(Number(color.stock) || 0)),
     }))
     .filter((color) => color.name);
-  const totalColorStock = cleanColors.reduce((sum, color) => sum + color.stock, 0);
+  const hasColors = cleanColors.length > 0;
+  const hasSizes = cleanSizes.length > 0;
+  const hasMatrix = hasColors || hasSizes;
+
+  const cellStock = (colorKey: string, size: string) =>
+    Math.max(0, Math.trunc(Number(cells[cellKey(colorKey, size)] ?? 0) || 0));
+
+  const cleanVariants: VariantPayload[] = !hasMatrix
+    ? []
+    : hasColors
+      ? cleanColors.flatMap((color, colorIndex) =>
+          hasSizes
+            ? cleanSizes.map((size) => ({
+                color: colorIndex,
+                size,
+                stock: cellStock(color.key, size),
+              }) as VariantPayload)
+            : [
+                {
+                  color: colorIndex,
+                  size: null,
+                  stock: cellStock(color.key, ""),
+                } as VariantPayload,
+              ],
+        )
+      : cleanSizes.map((size) => ({
+          color: null,
+          size,
+          stock: cellStock(NO_COLOR_KEY, size),
+        }) as VariantPayload);
+
+  const totalVariantStock = cleanVariants.reduce((sum, variant) => sum + variant.stock, 0);
+
+  const cleanColorPayload = cleanColors.map((color) =>
+    color.id
+      ? { id: color.id, name: color.name, image: color.image }
+      : { name: color.name, image: color.image },
+  );
 
   function addSize() {
     setSizes((current) => [...current, ""]);
@@ -91,13 +237,18 @@ export function ProductForm({
     setSizes((current) => current.filter((_, i) => i !== index));
   }
 
+  function updateCell(colorKey: string, size: string, value: string) {
+    setCells((current) => ({ ...current, [cellKey(colorKey, size)]: value }));
+  }
+
   function addColor() {
     if (colors.length >= MAX_COLORS) {
       setBulkError(`A product can have at most ${MAX_COLORS} colours.`);
       return;
     }
     setBulkError("");
-    setColors((current) => [...current, { name: "", image: "", stock: "0" }]);
+    const key = nextColorKey();
+    setColors((current) => [...current, { key, name: "", image: "" }]);
   }
 
   function updateColor(index: number, patch: Partial<ColorDraft>) {
@@ -141,12 +292,13 @@ export function ProductForm({
     for (const file of picked) {
       try {
         const uploaded = await uploadImageFile(file);
+        const key = nextColorKey();
         setColors((current) => [
           ...current,
           {
+            key,
             name: colorNameFromFilename(file.name),
             image: uploaded.url,
-            stock: "0",
           },
         ]);
       } catch (uploadError) {
@@ -168,7 +320,8 @@ export function ProductForm({
   return (
     <form action={formAction} className="grid gap-6 xl:grid-cols-[1.55fr_1fr]">
       {product && <input type="hidden" name="id" value={product.id} />}
-      <input type="hidden" name="colors" value={JSON.stringify(cleanColors)} />
+      <input type="hidden" name="colors" value={JSON.stringify(cleanColorPayload)} />
+      <input type="hidden" name="variants" value={JSON.stringify(cleanVariants)} />
 
       <div className="space-y-6">
         {state.error && (
@@ -221,7 +374,8 @@ export function ProductForm({
                 <select
                   id="category_id"
                   name="category_id"
-                  defaultValue={product?.category_id ? String(product.category_id) : ""}
+                  value={categoryId}
+                  onChange={(event) => setCategoryId(event.target.value)}
                   className="input"
                   aria-invalid={state.fields?.category_id ? "true" : undefined}
                   required
@@ -230,7 +384,7 @@ export function ProductForm({
                   {roots.map((root) => (
                     <Fragment key={root.id}>
                       <option value={root.id}>{root.name}</option>
-                      {categories
+                      {categoryList
                         .filter((c) => c.parent_id === root.id)
                         .map((child) => (
                           <option key={child.id} value={child.id}>
@@ -241,6 +395,85 @@ export function ProductForm({
                   ))}
                 </select>
                 <ErrorText message={state.fields?.category_id} />
+
+                {!quickOpen ? (
+                  roots.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={openQuickCreate}
+                      className="mt-2 text-[12px] font-medium text-brand hover:underline"
+                    >
+                      + Add subcategory
+                    </button>
+                  ) : (
+                    <p className="mt-2 text-[11px] text-muted">
+                      Create a top-level category first in{" "}
+                      <Link href="/admin/categories" className="text-brand hover:underline">
+                        Categories
+                      </Link>
+                      .
+                    </p>
+                  )
+                ) : (
+                  <form
+                    action={quickAction}
+                    className="mt-2 space-y-2 rounded-[6px] border border-line bg-raised p-3"
+                  >
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input
+                        name="name"
+                        value={quickName}
+                        onChange={(event) => setQuickName(event.target.value)}
+                        className="input h-8 text-[12px]"
+                        placeholder="New subcategory name"
+                        aria-label="New subcategory name"
+                        required
+                      />
+                      <select
+                        name="parent_id"
+                        value={quickParent}
+                        onChange={(event) => setQuickParent(event.target.value)}
+                        className="input h-8 text-[12px]"
+                        aria-label="Parent category"
+                        required
+                      >
+                        <option value="">Choose parent…</option>
+                        {roots.map((root) => (
+                          <option key={root.id} value={root.id}>
+                            Under {root.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {quickState.error && (
+                      <p className="text-[11px] text-danger">{quickState.error}</p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={quickPending}
+                      >
+                        {quickPending ? "Creating…" : "Create subcategory"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQuickOpen(false)}
+                        className="btn btn-ghost btn-sm"
+                      >
+                        Cancel
+                      </button>
+                      <Link
+                        href="/admin/categories"
+                        className="ml-auto text-[11px] text-muted hover:text-ink"
+                      >
+                        All categories →
+                      </Link>
+                    </div>
+                  </form>
+                )}
               </div>
             </div>
 
@@ -396,49 +629,32 @@ export function ProductForm({
 
           {colors.length === 0 ? (
             <p className="mt-3 text-[12px] leading-relaxed text-muted">
-              No colours yet — customers see one picture and the single quantity shown on the
-              right. Add a colour for each version of this product: upload or paste a photo, name
-              it, and set its own quantity. Customers click a colour to switch the picture.
+              No colours yet — customers see one picture. Add a colour for each version of this
+              product: upload or paste a photo and name it. Stock is set per colour and size in the
+              stock section. Customers click a colour to switch the picture.
             </p>
           ) : (
             <>
               <div className="mt-4 space-y-3">
                 {colors.map((color, index) => (
-                  <div key={color.id ?? `new-${index}`} className="rounded-[8px] border border-line p-3">
+                  <div key={color.key} className="rounded-[8px] border border-line p-3">
                     <div className="flex flex-wrap items-start gap-3">
                       <div className="h-14 w-14 shrink-0 overflow-hidden rounded-[6px] border border-line bg-raised">
                         <ProductArt name={color.name || "Colour"} image={color.image || null} />
                       </div>
 
-                      <div className="grid min-w-[220px] flex-1 gap-3 sm:grid-cols-[1fr_110px]">
-                        <div>
-                          <label htmlFor={`color-name-${index}`} className="sr-only">
-                            Colour {index + 1} name
-                          </label>
-                          <input
-                            id={`color-name-${index}`}
-                            value={color.name}
-                            onChange={(event) => updateColor(index, { name: event.target.value })}
-                            className="input"
-                            placeholder="Colour name — e.g. Rose Gold"
-                            maxLength={MAX_COLOR_NAME_LENGTH}
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor={`color-stock-${index}`} className="sr-only">
-                            Quantity for colour {index + 1}
-                          </label>
-                          <input
-                            id={`color-stock-${index}`}
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={color.stock}
-                            onChange={(event) => updateColor(index, { stock: event.target.value })}
-                            className="input tabular-nums"
-                            placeholder="Qty"
-                          />
-                        </div>
+                      <div className="min-w-[220px] flex-1">
+                        <label htmlFor={`color-name-${index}`} className="sr-only">
+                          Colour {index + 1} name
+                        </label>
+                        <input
+                          id={`color-name-${index}`}
+                          value={color.name}
+                          onChange={(event) => updateColor(index, { name: event.target.value })}
+                          className="input"
+                          placeholder="Colour name — e.g. Rose Gold"
+                          maxLength={MAX_COLOR_NAME_LENGTH}
+                        />
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1">
@@ -486,14 +702,124 @@ export function ProductForm({
               </div>
 
               <p className="mt-3 text-[11px] leading-relaxed text-muted">
-                Each colour has its own picture and stock. The first colour is the default shown
-                to customers. Blank colour names are ignored. {cleanColors.length} colour
+                Each colour has its own picture. The first colour is the default shown to
+                customers. Blank colour names are ignored. {cleanColors.length} colour
                 {cleanColors.length === 1 ? "" : "s"} will be saved.
               </p>
               <ErrorText message={state.fields?.colors} />
             </>
           )}
         </section>
+
+        {hasMatrix && (
+          <section className="card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[13px] font-semibold text-ink">
+                Stock by{" "}
+                {hasColors && hasSizes ? "size and colour" : hasSizes ? "size" : "colour"}
+              </h2>
+              <span className="text-[12px] font-semibold tabular-nums text-ink">
+                {totalVariantStock} total
+              </span>
+            </div>
+
+            {hasColors && hasSizes ? (
+              <div className="mt-4 space-y-4">
+                {cleanSizes.map((size) => {
+                  const sizeTotal = cleanColors.reduce(
+                    (sum, color) => sum + cellStock(color.key, size),
+                    0,
+                  );
+                  return (
+                    <div key={size} className="rounded-[8px] border border-line p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[12px] font-semibold text-ink">{size}</p>
+                        <span className="text-[11px] tabular-nums text-muted">
+                          {sizeTotal} total
+                        </span>
+                      </div>
+                      <div className="mt-2 space-y-1.5">
+                        {cleanColors.map((color) => (
+                          <label key={color.key} className="flex items-center gap-3">
+                            <span
+                              className="w-32 truncate text-[12px] text-ink-soft"
+                              title={color.name}
+                            >
+                              {color.name}
+                            </span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={cells[cellKey(color.key, size)] ?? "0"}
+                              onChange={(event) =>
+                                updateCell(color.key, size, event.target.value)
+                              }
+                              className="input h-8 w-24 px-2 text-[12px] tabular-nums"
+                              aria-label={`Stock for ${color.name} in size ${size}`}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : hasColors ? (
+              <div className="mt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[12px] font-semibold text-ink">Stock</p>
+                  <span className="text-[11px] tabular-nums text-muted">
+                    {totalVariantStock} total
+                  </span>
+                </div>
+                <div className="mt-2 space-y-1.5">
+                  {cleanColors.map((color) => (
+                    <label key={color.key} className="flex items-center gap-3">
+                      <span
+                        className="w-32 truncate text-[12px] text-ink-soft"
+                        title={color.name}
+                      >
+                        {color.name}
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={cells[cellKey(color.key, "")] ?? "0"}
+                        onChange={(event) => updateCell(color.key, "", event.target.value)}
+                        className="input h-8 w-24 px-2 text-[12px] tabular-nums"
+                        aria-label={`Stock for ${color.name}`}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-1.5">
+                {cleanSizes.map((size) => (
+                  <label key={size} className="flex items-center gap-3">
+                    <span className="w-32 truncate text-[12px] text-ink-soft">{size}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={cells[cellKey(NO_COLOR_KEY, size)] ?? "0"}
+                      onChange={(event) => updateCell(NO_COLOR_KEY, size, event.target.value)}
+                      className="input h-8 w-24 px-2 text-[12px] tabular-nums"
+                      aria-label={`Stock for size ${size}`}
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
+
+            <p className="mt-3 text-[11px] leading-relaxed text-muted">
+              Each colour and size pair is saved separately. Cells left at 0 are saved as out of
+              stock.
+            </p>
+          </section>
+        )}
 
         <section className="card p-5">
           <h2 className="text-[13px] font-semibold text-ink">Main picture</h2>
@@ -511,6 +837,101 @@ export function ProductForm({
               />
               <input type="hidden" name="image" value={image} />
             </div>
+          </div>
+        </section>
+
+        <section className="card p-5">
+          <h2 className="text-[13px] font-semibold text-ink">
+            Videos <span className="font-normal text-muted">(optional, up to 8)</span>
+          </h2>
+          <p className="mt-1 text-[12px] leading-relaxed text-muted">
+            Paste public video links. They are saved with the product in the database — no
+            Cloudinary upload.
+          </p>
+
+          <div className="mt-4 space-y-3">
+            {videos.map((value, index) => (
+              <div key={index}>
+                <div className="flex gap-2">
+                  <input
+                    id={`video_url_${index}`}
+                    name="video_url"
+                    value={value}
+                    onChange={(event) =>
+                      setVideos((current) =>
+                        current.map((entry, i) => (i === index ? event.target.value : entry)),
+                      )
+                    }
+                    onFocus={() => setPreviewIndex(index)}
+                    className="input text-[13px]"
+                    placeholder="https://www.youtube.com/watch?v=…"
+                    aria-label={`Video link ${index + 1}`}
+                    aria-invalid={state.fields?.video_url ? "true" : undefined}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVideos((current) => {
+                        const next = current.filter((_, i) => i !== index);
+                        return next.length ? next : [""];
+                      });
+                      setPreviewIndex(0);
+                    }}
+                    className="btn btn-ghost btn-sm shrink-0 text-danger"
+                    aria-label={`Remove video ${index + 1}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (videos.length >= 8) return;
+                  setVideos((current) => [...current, ""]);
+                  setPreviewIndex(videos.length);
+                }}
+                disabled={videos.length >= 8}
+                className="btn btn-secondary btn-sm"
+              >
+                + Add another video
+              </button>
+              <span className="text-[11px] text-muted">
+                {videos.filter((entry) => entry.trim()).length}/8
+              </span>
+            </div>
+
+            <ErrorText message={state.fields?.video_url} />
+
+            <p className="text-[11px] leading-relaxed text-muted">
+              YouTube, Facebook, Vimeo, Google Drive (shared as “Anyone with the link”), or a
+              direct .mp4 / .webm / .mov link.
+            </p>
+
+            {previewVideo &&
+              (needsFacebookResolve(previewVideo) ? (
+                <p className="rounded-[6px] border border-line bg-raised px-3 py-2 text-[12px] text-muted">
+                  Facebook share link — it is converted to the video&apos;s direct link when you
+                  save.
+                </p>
+              ) : videoSource ? (
+                <div className="aspect-video overflow-hidden rounded-[6px] border border-line bg-black">
+                  <ProductVideoPlayer
+                    key={previewVideo}
+                    source={videoSource}
+                    title={`${name || "Product"} video preview`}
+                    poster={image || null}
+                    autoStart={false}
+                  />
+                </div>
+              ) : (
+                <p className="rounded-[6px] border border-danger/25 bg-danger-soft px-3 py-2 text-[12px] text-danger">
+                  That link is not a supported video URL.
+                </p>
+              ))}
           </div>
         </section>
       </div>
@@ -537,16 +958,20 @@ export function ProductForm({
         <section className="card p-5">
           <h2 className="text-[13px] font-semibold text-ink">Stock</h2>
           <div className="mt-3 space-y-3">
-            {cleanColors.length > 0 ? (
+            {hasMatrix ? (
               <div>
                 <p className="label">Quantity on hand</p>
                 <div className="input flex items-center justify-between bg-raised tabular-nums text-muted">
-                  <span>{totalColorStock} total</span>
-                  <span className="text-[11px]">across {cleanColors.length} colours</span>
+                  <span>{totalVariantStock} total</span>
+                  <span className="text-[11px]">
+                    across {cleanVariants.length} variant
+                    {cleanVariants.length === 1 ? "" : "s"}
+                  </span>
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                  Set each colour&apos;s quantity in the Colours section. This total is saved
-                  automatically.
+                  Set each quantity in the Stock by{" "}
+                  {hasColors && hasSizes ? "size and colour" : hasSizes ? "size" : "colour"}{" "}
+                  section. This total is saved automatically.
                 </p>
               </div>
             ) : (

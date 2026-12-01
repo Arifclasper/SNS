@@ -1,37 +1,53 @@
 import mongoose from "mongoose";
+import { cache } from "react";
 import { ready } from "./mongoose";
 import {
   ADMIN_ORDERS_PAGE_SIZE,
+  ADMIN_RECEIPTS_PAGE_SIZE,
   CATALOG_PAGE_SIZE,
   NEW_ARRIVALS_LIMIT,
   RELATED_PRODUCTS_LIMIT,
 } from "./config";
 import {
   Category as CategoryModel,
+  LedgerEntry as LedgerEntryModel,
+  ManualReceipt as ManualReceiptModel,
   Order as OrderModel,
   OrderItem as OrderItemModel,
   Product as ProductModel,
   ProductColor as ProductColorModel,
+  ProductVariant as ProductVariantModel,
+  Review as ReviewModel,
   Setting as SettingModel,
   StockMove as StockMoveModel,
   categoryDTO,
   isObjectId,
+  ledgerEntryDTO,
+  manualReceiptDTO,
   orderDTO,
   orderItemDTO,
   productColorDTO,
   productDTO,
+  productVariantDTO,
+  reviewDTO,
   stockMoveDTO,
 } from "./models";
 import type {
   Category,
   CategoryNode,
+  LedgerEntry,
+  ManualReceipt,
   Order,
   OrderItem,
   Product,
   ProductColor,
+  ProductStockOption,
+  ProductVariant,
   ProductWithCategory,
+  Review,
   StockMove,
 } from "./types";
+import { STORE_TIME_ZONE } from "./utils";
 
 /* ------------------------------- helpers ------------------------------- */
 
@@ -111,56 +127,60 @@ export async function getCategories(): Promise<Category[]> {
   return docs.map((doc) => categoryDTO(doc) as Category);
 }
 
-export async function getCategoryTree(includeInactive = false): Promise<CategoryNode[]> {
-  await ready();
+export const getCategoryTree = cache(
+  async (includeInactive = false): Promise<CategoryNode[]> => {
+    await ready();
 
-  const [docs, counts] = await Promise.all([
-    CategoryModel.find(includeInactive ? {} : { is_active: 1 })
-      .sort({ position: 1, name: 1 })
-      .lean(),
-    ProductModel.aggregate([
-      { $match: { status: "active" } },
-      { $group: { _id: "$category_id", n: { $sum: 1 } } },
-    ]),
-  ]);
+    const [docs, counts] = await Promise.all([
+      CategoryModel.find(includeInactive ? {} : { is_active: 1 })
+        .sort({ position: 1, name: 1 })
+        .lean(),
+      ProductModel.aggregate([
+        { $match: { status: "active" } },
+        { $group: { _id: "$category_id", n: { $sum: 1 } } },
+      ]),
+    ]);
 
-  const countByCategory = new Map<string, number>();
-  for (const row of counts as any[]) {
-    countByCategory.set(String(row._id), Number(row.n) || 0);
-  }
+    const countByCategory = new Map<string, number>();
+    for (const row of counts as any[]) {
+      countByCategory.set(String(row._id), Number(row.n) || 0);
+    }
 
-  const byParent = new Map<string | null, CategoryNode[]>();
-  for (const doc of docs) {
-    const category = categoryDTO(doc) as Category;
-    const node: CategoryNode = {
-      ...category,
-      children: [],
-      productCount: countByCategory.get(category.id) ?? 0,
-      totalCount: 0,
-    };
-    const key = category.parent_id ?? null;
-    if (!byParent.has(key)) byParent.set(key, []);
-    byParent.get(key)!.push(node);
-  }
+    const byParent = new Map<string | null, CategoryNode[]>();
+    for (const doc of docs) {
+      const category = categoryDTO(doc) as Category;
+      const node: CategoryNode = {
+        ...category,
+        children: [],
+        productCount: countByCategory.get(category.id) ?? 0,
+        totalCount: 0,
+      };
+      const key = category.parent_id ?? null;
+      if (!byParent.has(key)) byParent.set(key, []);
+      byParent.get(key)!.push(node);
+    }
 
-  for (const nodes of byParent.values()) {
-    nodes.sort((a, b) => a.position - b.position);
-  }
+    for (const nodes of byParent.values()) {
+      nodes.sort((a, b) => a.position - b.position);
+    }
 
-  const roots = byParent.get(null) ?? [];
-  for (const root of roots) {
-    root.children = byParent.get(root.id) ?? [];
-    root.totalCount =
-      root.productCount + root.children.reduce((sum, child) => sum + child.productCount, 0);
-  }
-  return roots;
-}
+    const roots = byParent.get(null) ?? [];
+    for (const root of roots) {
+      root.children = byParent.get(root.id) ?? [];
+      root.totalCount =
+        root.productCount + root.children.reduce((sum, child) => sum + child.productCount, 0);
+    }
+    return roots;
+  },
+);
 
-export async function getCategoryBySlug(slug: string): Promise<Category | undefined> {
-  await ready();
-  const doc = await CategoryModel.findOne({ slug }).lean();
-  return doc ? (categoryDTO(doc) as Category) : undefined;
-}
+export const getCategoryBySlug = cache(
+  async (slug: string): Promise<Category | undefined> => {
+    await ready();
+    const doc = await CategoryModel.findOne({ slug }).lean();
+    return doc ? (categoryDTO(doc) as Category) : undefined;
+  },
+);
 
 export async function getCategoryById(id: string): Promise<Category | undefined> {
   if (!isObjectId(id)) return undefined;
@@ -226,6 +246,7 @@ export async function listProducts(query: ProductQuery) {
   }
 
   const sortMap: Record<string, Record<string, 1 | -1>> = {
+    manual: { position: 1, created_at: -1, _id: -1 },
     newest: { created_at: -1 },
     "name-asc": { name: 1 },
     "name-desc": { name: -1 },
@@ -249,10 +270,37 @@ export async function listProducts(query: ProductQuery) {
   return { rows, total, page, perPage, pages: Math.max(1, Math.ceil(total / perPage)) };
 }
 
-export async function getProductBySlug(slug: string): Promise<ProductWithCategory | undefined> {
+/**
+ * Every product in the owner's global manual order. New products share
+ * `position: 0`, so the created_at/_id tie-breaker keeps them newest-first
+ * at the top until the next arrange save.
+ */
+export async function listProductsForArrange(): Promise<Product[]> {
   await ready();
-  const doc = await ProductModel.findOne({ slug }).lean();
-  return decorateProduct(doc);
+  const docs = await ProductModel.find()
+    .sort({ position: 1, created_at: -1, _id: -1 })
+    .lean();
+  return decorateProducts(docs);
+}
+
+export const getProductBySlug = cache(
+  async (slug: string): Promise<ProductWithCategory | undefined> => {
+    await ready();
+    const doc = await ProductModel.findOne({ slug }).lean();
+    return decorateProduct(doc);
+  },
+);
+
+/** Active product slugs used to pre-render product pages at build time. */
+export async function listProductSlugs(): Promise<string[]> {
+  await ready();
+  const docs = await ProductModel.find({ status: "active" })
+    .select({ slug: 1, _id: 0 })
+    .sort({ position: 1, created_at: -1 })
+    .lean();
+  return docs
+    .map((doc: any) => String(doc.slug ?? "").trim())
+    .filter(Boolean);
 }
 
 export async function getProductById(id: string): Promise<ProductWithCategory | undefined> {
@@ -297,6 +345,33 @@ export async function getColorsForProducts(productIds: string[]): Promise<Produc
     .sort({ product_id: 1, position: 1, _id: 1 })
     .lean();
   return docs.map((doc) => productColorDTO(doc) as ProductColor);
+}
+
+/** Every size × colour stock row for one product, in display order. */
+export async function getProductVariants(productId: string): Promise<ProductVariant[]> {
+  if (!isObjectId(productId)) return [];
+
+  await ready();
+  const docs = await ProductVariantModel.find({ product_id: oid(productId) })
+    .sort({ position: 1, size: 1, _id: 1 })
+    .lean();
+  return docs.map((doc) => productVariantDTO(doc) as ProductVariant);
+}
+
+/** Loads variants for several products in one query (stock and product lists). */
+export async function getVariantsForProducts(
+  productIds: string[],
+): Promise<ProductVariant[]> {
+  const unique = [...new Set(productIds.filter(isObjectId))];
+  if (unique.length === 0) return [];
+
+  await ready();
+  const docs = await ProductVariantModel.find({
+    product_id: { $in: unique.map(oid) },
+  })
+    .sort({ product_id: 1, position: 1 })
+    .lean();
+  return docs.map((doc) => productVariantDTO(doc) as ProductVariant);
 }
 
 export async function getRelatedProducts(
@@ -366,6 +441,20 @@ export async function getOrderItems(orderId: string): Promise<OrderItem[]> {
   return docs.map((doc) => orderItemDTO(doc) as OrderItem);
 }
 
+async function orderItemCounts(ids: any[]): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  if (ids.length === 0) return counts;
+
+  const rows = await OrderItemModel.aggregate([
+    { $match: { order_id: { $in: ids } } },
+    { $group: { _id: "$order_id", n: { $sum: "$qty" } } },
+  ]);
+  for (const row of rows as any[]) {
+    counts.set(String(row._id), Number(row.n) || 0);
+  }
+  return counts;
+}
+
 export async function listOrders(
   query: { status?: string; q?: string; page?: number } = {},
 ): Promise<{
@@ -400,17 +489,7 @@ export async function listOrders(
       .lean(),
   ]);
 
-  const ids = docs.map((doc) => doc._id);
-  const itemCounts = new Map<string, number>();
-  if (ids.length > 0) {
-    const counts = await OrderItemModel.aggregate([
-      { $match: { order_id: { $in: ids } } },
-      { $group: { _id: "$order_id", n: { $sum: "$qty" } } },
-    ]);
-    for (const row of counts as any[]) {
-      itemCounts.set(String(row._id), Number(row.n) || 0);
-    }
-  }
+  const itemCounts = await orderItemCounts(docs.map((doc) => doc._id));
 
   const rows = docs.map((doc) => ({
     ...(orderDTO(doc) as Order),
@@ -498,6 +577,10 @@ export async function getDashboard() {
     revenueRows,
     lowStockRows,
     recentOrders,
+    recentIncome,
+    recentExpenses,
+    recentReceipts,
+    manualOrders,
   ] = await Promise.all([
     ProductModel.countDocuments(),
     CategoryModel.countDocuments(),
@@ -517,9 +600,19 @@ export async function getDashboard() {
       .lean()
       .then((docs) => decorateProducts(docs)),
     OrderModel.find().sort({ created_at: -1 }).limit(5).lean(),
+    // Receipt-backed income is shown through the receipt row instead, so the
+    // same manual sale is never listed twice.
+    LedgerEntryModel.find({ kind: "income", receipt_id: null })
+      .sort({ created_at: -1 })
+      .limit(5)
+      .lean(),
+    LedgerEntryModel.find({ kind: "expense" }).sort({ created_at: -1 }).limit(5).lean(),
+    ManualReceiptModel.find().sort({ created_at: -1 }).limit(5).lean(),
+    ManualReceiptModel.countDocuments(),
   ]);
 
   const revenue = Number((revenueRows as any[])[0]?.n) || 0;
+  const itemCounts = await orderItemCounts(recentOrders.map((doc: any) => doc._id));
 
   return {
     productCount,
@@ -529,17 +622,261 @@ export async function getDashboard() {
     newOrders,
     revenue,
     lowStockRows,
-    recentOrders: recentOrders.map((doc) => orderDTO(doc) as Order),
+    recentOrders: recentOrders.map((doc) => ({
+      ...(orderDTO(doc) as Order),
+      item_count: itemCounts.get(String(doc._id)) ?? 0,
+    })),
+    recentIncome: recentIncome.map((doc) => ledgerEntryDTO(doc) as LedgerEntry),
+    recentExpenses: recentExpenses.map((doc) => ledgerEntryDTO(doc) as LedgerEntry),
+    recentReceipts: recentReceipts.map((doc) => manualReceiptDTO(doc) as ManualReceipt),
+    manualOrders,
   };
+}
+
+/* -------------------------------- accounts ------------------------------ */
+
+type DayRange = { from: string; to: string };
+
+const ORDER_DAY_EXPR = {
+  $dateToString: {
+    format: "%Y-%m-%d",
+    date: { $dateFromString: { dateString: "$created_at" } },
+    timezone: STORE_TIME_ZONE,
+  },
+};
+
+function dayFilter(range: DayRange): Record<string, string> | null {
+  if (!range.from && !range.to) return null;
+  const filter: Record<string, string> = {};
+  if (range.from) filter.$gte = range.from;
+  if (range.to) filter.$lte = range.to;
+  return filter;
+}
+
+export async function getAccountsSummary(range: DayRange) {
+  await ready();
+
+  const match = dayFilter(range);
+  const rows = await OrderModel.aggregate([
+    { $addFields: { day: ORDER_DAY_EXPR } },
+    ...(match ? [{ $match: { day: match } }] : []),
+    {
+      $facet: {
+        totals: [
+          { $match: { status: "delivered" } },
+          {
+            $group: {
+              _id: null,
+              orders: { $sum: 1 },
+              sales: { $sum: "$subtotal" },
+              delivery: { $sum: "$shipping" },
+              gross: { $sum: "$total" },
+            },
+          },
+        ],
+        statuses: [{ $group: { _id: "$status", n: { $sum: 1 } } }],
+      },
+    },
+  ]);
+
+  const result = (rows as any[])[0] ?? {};
+  const totals = (result.totals ?? [])[0] ?? {};
+  const statuses: Record<string, number> = {};
+  for (const row of (result.statuses ?? []) as any[]) {
+    statuses[String(row._id)] = Number(row.n) || 0;
+  }
+
+  return {
+    orders: Number(totals.orders) || 0,
+    sales: Number(totals.sales) || 0,
+    delivery: Number(totals.delivery) || 0,
+    gross: Number(totals.gross) || 0,
+    statuses,
+  };
+}
+
+export async function listAccountOrders(range: DayRange, limit = 200): Promise<Order[]> {
+  await ready();
+
+  const match = dayFilter(range);
+  const docs = await OrderModel.aggregate([
+    { $addFields: { day: ORDER_DAY_EXPR } },
+    ...(match ? [{ $match: { day: match } }] : []),
+    { $sort: { created_at: -1 } },
+    { $limit: limit },
+  ]);
+
+  return (docs as any[]).map((doc) => orderDTO(doc) as Order);
+}
+
+export async function listLedgerEntries(range: DayRange): Promise<LedgerEntry[]> {
+  await ready();
+
+  const filter: Record<string, any> = {};
+  if (range.from || range.to) {
+    filter.entry_date = {};
+    if (range.from) filter.entry_date.$gte = range.from;
+    if (range.to) filter.entry_date.$lte = range.to;
+  }
+
+  const docs = await LedgerEntryModel.find(filter)
+    .sort({ entry_date: -1, created_at: -1 })
+    .limit(500)
+    .lean();
+
+  return docs.map((doc) => ledgerEntryDTO(doc) as LedgerEntry);
+}
+
+/** Products and colour/size options for the ledger and receipt pickers. */
+export async function getProductStockOptions(): Promise<ProductStockOption[]> {
+  await ready();
+
+  const products = await ProductModel.find()
+    .sort({ name: 1 })
+    .select({ name: 1, price: 1, stock: 1 })
+    .lean();
+
+  const ids = products.map((doc: any) => doc._id);
+  const [colors, variants] = await Promise.all([
+    ids.length > 0
+      ? ProductColorModel.find({ product_id: { $in: ids } })
+          .sort({ position: 1, _id: 1 })
+          .lean()
+      : [],
+    ids.length > 0
+      ? ProductVariantModel.find({ product_id: { $in: ids } })
+          .sort({ product_id: 1, position: 1 })
+          .lean()
+      : [],
+  ]);
+
+  const byProduct = new Map<string, { id: string; name: string; stock: number }[]>();
+  for (const color of colors as any[]) {
+    const key = String(color.product_id);
+    const list = byProduct.get(key) ?? [];
+    list.push({
+      id: String(color._id),
+      name: color.name,
+      stock: Number(color.stock) || 0,
+    });
+    byProduct.set(key, list);
+  }
+
+  const variantsByProduct = new Map<
+    string,
+    { id: string; colorId: string | null; colorName: string | null; size: string | null; stock: number }[]
+  >();
+  for (const variant of variants as any[]) {
+    const key = String(variant.product_id);
+    const list = variantsByProduct.get(key) ?? [];
+    list.push({
+      id: String(variant._id),
+      colorId: variant.color_id ? String(variant.color_id) : null,
+      colorName: variant.color_name ?? null,
+      size: variant.size ?? null,
+      stock: Number(variant.stock) || 0,
+    });
+    variantsByProduct.set(key, list);
+  }
+
+  return (products as any[]).map((doc) => ({
+    id: String(doc._id),
+    name: doc.name,
+    price: Number(doc.price) || 0,
+    stock: Number(doc.stock) || 0,
+    colors: byProduct.get(String(doc._id)) ?? [],
+    variants: variantsByProduct.get(String(doc._id)) ?? [],
+  }));
+}
+
+/* ----------------------------- manual receipts -------------------------- */
+
+export async function listManualReceipts(
+  query: { q?: string; page?: number } = {},
+): Promise<{
+  rows: ManualReceipt[];
+  total: number;
+  page: number;
+  pages: number;
+}> {
+  await ready();
+
+  const filter: Record<string, any> = {};
+  if (query.q) {
+    filter.$or = [
+      { receipt_no: like(query.q) },
+      { tracking_no: like(query.q) },
+      { customer_name: like(query.q) },
+      { phone: like(query.q) },
+    ];
+  }
+
+  const page = Math.max(1, query.page ?? 1);
+  const perPage = ADMIN_RECEIPTS_PAGE_SIZE;
+
+  const [total, docs] = await Promise.all([
+    ManualReceiptModel.countDocuments(filter),
+    ManualReceiptModel.find(filter)
+      .sort({ created_at: -1 })
+      .skip((page - 1) * perPage)
+      .limit(perPage)
+      .lean(),
+  ]);
+
+  return {
+    rows: docs.map((doc) => manualReceiptDTO(doc) as ManualReceipt),
+    total,
+    page,
+    pages: Math.max(1, Math.ceil(total / perPage)),
+  };
+}
+
+export async function getManualReceiptById(id: string): Promise<ManualReceipt | undefined> {
+  if (!isObjectId(id)) return undefined;
+
+  await ready();
+  const doc = await ManualReceiptModel.findById(id).lean();
+  return doc ? (manualReceiptDTO(doc) as ManualReceipt) : undefined;
+}
+
+/* -------------------------------- reviews ------------------------------- */
+
+export async function listReviews(): Promise<Review[]> {
+  await ready();
+
+  const docs = await ReviewModel.find()
+    .sort({ position: 1, created_at: 1 })
+    .lean();
+
+  return docs.map((doc) => reviewDTO(doc) as Review);
+}
+
+export async function listActiveReviews(limit = 6): Promise<Review[]> {
+  await ready();
+
+  const docs = await ReviewModel.find({ is_active: 1 })
+    .sort({ position: 1, created_at: 1 })
+    .limit(limit)
+    .lean();
+
+  return docs.map((doc) => reviewDTO(doc) as Review);
+}
+
+export async function getReviewById(id: string): Promise<Review | undefined> {
+  if (!isObjectId(id)) return undefined;
+
+  await ready();
+  const doc = await ReviewModel.findById(id).lean();
+  return doc ? (reviewDTO(doc) as Review) : undefined;
 }
 
 /* -------------------------------- settings ------------------------------ */
 
-export async function getSettings(): Promise<Record<string, string>> {
+export const getSettings = cache(async (): Promise<Record<string, string>> => {
   await ready();
   const docs = await SettingModel.find().lean();
   return Object.fromEntries(docs.map((doc) => [String(doc._id), doc.value as string]));
-}
+});
 
 /* -------------------------------- search -------------------------------- */
 

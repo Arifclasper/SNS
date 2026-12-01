@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState, type FocusEvent } from "react";
 import { ProductArt } from "./ProductArt";
 import type { ResolvedHeroBox } from "@/lib/hero";
+
+const AUTOPLAY_MS = 1500;
 
 export function HeroCollage({
   offer,
@@ -15,13 +17,55 @@ export function HeroCollage({
   slides: ResolvedHeroBox[];
 }) {
   const [index, setIndex] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [pageHidden, setPageHidden] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  // Bumped after a manual change so the autoplay countdown starts again.
+  const [autoplayKey, setAutoplayKey] = useState(0);
+
   const total = slides.length;
   const safeIndex = total > 0 ? ((index % total) + total) % total : 0;
   const slide = total > 0 ? slides[safeIndex] : null;
 
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReducedMotion(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    const sync = () => setPageHidden(document.visibilityState === "hidden");
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
+
+  useEffect(() => {
+    if (total < 2 || reducedMotion || hovered || focused || pageHidden) return;
+
+    const timer = window.setInterval(() => {
+      setIndex((current) => (current + 1) % total);
+    }, AUTOPLAY_MS);
+
+    return () => window.clearInterval(timer);
+  }, [total, reducedMotion, hovered, focused, pageHidden, autoplayKey]);
+
+  function restartAutoplay() {
+    setAutoplayKey((key) => key + 1);
+  }
+
   function step(delta: number) {
     if (total < 2) return;
     setIndex((current) => (current + delta + total) % total);
+    restartAutoplay();
+  }
+
+  function handleBlurCapture(event: FocusEvent<HTMLDivElement>) {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    setFocused(false);
   }
 
   return (
@@ -69,7 +113,13 @@ export function HeroCollage({
       </Link>
 
       {/* product carousel */}
-      <div className="group relative col-span-2 row-span-3 overflow-hidden rounded-[18px] border border-white/70 bg-raised shadow-[0_24px_50px_-36px_rgba(92,58,74,0.6)]">
+      <div
+        className="group relative col-span-2 row-span-3 overflow-hidden rounded-[18px] border border-white/70 bg-raised shadow-[0_24px_50px_-36px_rgba(92,58,74,0.6)]"
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        onFocusCapture={() => setFocused(true)}
+        onBlurCapture={handleBlurCapture}
+      >
         {slide ? (
           <Link
             href={slide.href || "/products"}
@@ -111,7 +161,10 @@ export function HeroCollage({
                 <button
                   key={`${item.href}-${dotIndex}`}
                   type="button"
-                  onClick={() => setIndex(dotIndex)}
+                  onClick={() => {
+                    setIndex(dotIndex);
+                    restartAutoplay();
+                  }}
                   aria-label={`Go to slide ${dotIndex + 1}`}
                   aria-current={dotIndex === safeIndex ? "true" : undefined}
                   className={`h-1.5 rounded-full transition-all ${

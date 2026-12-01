@@ -1,12 +1,41 @@
+import type { Metadata } from "next";
 import { CartProvider } from "@/components/CartProvider";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { getCategoryTree } from "@/lib/queries";
+import { WelcomeAudio } from "@/components/WelcomeAudio";
+import { getCategoryTree, getSettings } from "@/lib/queries";
+import {
+  STORE_LOGO,
+  STORE_NAME,
+  STORE_SHORT_NAME,
+  WELCOME_AUDIO_TEXT,
+} from "@/lib/config";
+import { deliveryFees } from "@/lib/delivery";
+import { storeContact } from "@/lib/settings";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
+
+export async function generateMetadata(): Promise<Metadata> {
+  try {
+    const settings = await getSettings();
+    const storeName = settings.store_name?.trim() || STORE_NAME;
+    return { title: { default: storeName, template: `%s · ${storeName}` } };
+  } catch {
+    return {
+      title: { default: STORE_NAME, template: `%s · ${STORE_NAME}` },
+    };
+  }
+}
 
 export default async function ShopLayout({ children }: { children: React.ReactNode }) {
-  const tree = await getCategoryTree();
+  const [tree, settings] = await Promise.all([getCategoryTree(), getSettings()]);
+  const logo = settings.store_logo?.trim() || STORE_LOGO;
+  const storeName = settings.store_name?.trim() || STORE_NAME;
+  const storeShortName = storeName.split(/\s+/)[0]?.trim() || STORE_SHORT_NAME;
+  const fees = deliveryFees(settings);
+  const contact = storeContact(settings);
+  const welcomeAudioEnabled = settings.welcome_audio_enabled !== "0";
+  const welcomeAudioText = settings.welcome_audio_text?.trim() || WELCOME_AUDIO_TEXT;
   const nav = tree.map((cat) => ({
     id: cat.id,
     name: cat.name,
@@ -21,9 +50,27 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
   return (
     <CartProvider>
       <div className="flex min-h-screen flex-col">
-        <SiteHeader categories={nav} />
+        <SiteHeader
+          categories={nav}
+          logo={logo}
+          storeName={storeName}
+          storeShortName={storeShortName}
+          deliveryFeeDhaka={fees.dhaka}
+          deliveryFeeOutside={fees.outside}
+          facebookUrl={contact.facebook}
+          instagramUrl={contact.instagram}
+          whatsappUrl={contact.whatsappUrl}
+          youtubeUrl={contact.youtube}
+        />
         <main className="flex-1">{children}</main>
-        <SiteFooter categories={tree.map((c) => ({ name: c.name, slug: c.slug }))} />
+        <SiteFooter
+          categories={tree.map((c) => ({ name: c.name, slug: c.slug }))}
+          logo={logo}
+          storeName={storeName}
+          storeShortName={storeShortName}
+          contact={contact}
+        />
+        <WelcomeAudio enabled={welcomeAudioEnabled} text={welcomeAudioText} />
       </div>
     </CartProvider>
   );

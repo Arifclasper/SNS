@@ -40,3 +40,11 @@ export function buildOrderCode(date: Date, sequence: number) {
   const counter = Math.max(1, Math.trunc(sequence));
   return `${ORDER_CODE_PREFIX}-${shortYear}${month}${day}-${String(counter).padStart(4, "0")}`;
 }
+
+/** RCPT-261105-0001 for the first manual receipt on 5 Nov 2026. */
+export function buildReceiptCode(date: Date, sequence: number) {
+  const { year, month, day } = partsInStoreZone(date);
+  const shortYear = year.slice(-2);
+  const counter = Math.max(1, Math.trunc(sequence));
+  return `RCPT-${shortYear}${month}${day}-${String(counter).padStart(4, "0")}`;
+}

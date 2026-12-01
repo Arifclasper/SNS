@@ -5,13 +5,16 @@ import { STOREFRONT_PAGE_SIZE } from "@/lib/config";
 
 export const metadata: Metadata = { title: "All products" };
 
+const STOREFRONT_SORTS = new Set(["manual", "newest", "name-asc", "price-asc", "price-desc"]);
+
 export default async function ProductsPage({
   searchParams,
 }: {
   searchParams: Promise<{ sort?: string; page?: string }>;
 }) {
   const sp = await searchParams;
-  const sort = typeof sp.sort === "string" ? sp.sort : "newest";
+  const sortParam = typeof sp.sort === "string" ? sp.sort : "";
+  const sort = STOREFRONT_SORTS.has(sortParam) ? sortParam : "manual";
   const page = Math.max(1, Number(sp.page) || 1);
   const tree = await getCategoryTree();
   const result = await listProducts({
@@ -24,7 +27,7 @@ export default async function ProductsPage({
   return (
     <Catalog
       title="All products"
-      description="Everything currently in the collection, newest first."
+      description="Everything currently in the collection, in our featured order."
       crumbs={[{ label: "Home", href: "/" }, { label: "All products" }]}
       tree={tree}
       products={result.rows}

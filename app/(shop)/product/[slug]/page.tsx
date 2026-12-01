@@ -6,9 +6,18 @@ import { ProductDetail } from "@/components/ProductDetail";
 import {
   getProductBySlug,
   getProductColors,
+  getProductVariants,
   getRelatedProducts,
+  listProductSlugs,
 } from "@/lib/queries";
 import { parseSizes } from "@/lib/utils";
+
+export const revalidate = 300;
+
+export async function generateStaticParams() {
+  const slugs = await listProductSlugs();
+  return slugs.map((slug) => ({ slug }));
+}
 
 export async function generateMetadata({
   params,
@@ -33,8 +42,11 @@ export default async function ProductPage({
 
   if (!product || product.status !== "active") notFound();
 
-  const related = await getRelatedProducts(product.id, product.category_id, 4);
-  const colors = await getProductColors(product.id);
+  const [related, colors, variants] = await Promise.all([
+    getRelatedProducts(product.id, product.category_id, 4),
+    getProductColors(product.id),
+    getProductVariants(product.id),
+  ]);
 
   return (
     <>
@@ -73,6 +85,7 @@ export default async function ProductPage({
             price: product.price,
             compare_at_price: product.compare_at_price,
             image: product.image,
+            video_urls: product.video_urls,
             stock: product.stock,
             low_stock_threshold: product.low_stock_threshold,
           }}
@@ -84,6 +97,7 @@ export default async function ProductPage({
             image: color.image,
             stock: color.stock,
           }))}
+          variants={variants}
         />
 
         {related.length > 0 && (

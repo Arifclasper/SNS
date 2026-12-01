@@ -27,6 +27,7 @@ const CategorySchema = new Schema(
     },
     position: { type: Number, default: 0 },
     is_active: { type: Number, default: 1 },
+    image: { type: String, default: null },
     created_at: { type: String, required: true },
   },
   { collection: "categories", versionKey: false },
@@ -47,15 +48,21 @@ const ProductSchema = new Schema(
       index: true,
     },
     image: { type: String, default: null },
+    video_url: { type: String, default: null },
+    video_urls: { type: [String], default: [] },
     stock: { type: Number, default: 0 },
     low_stock_threshold: { type: Number, default: DEFAULT_LOW_STOCK_THRESHOLD },
     status: { type: String, default: "active" },
     sizes: { type: String, default: null },
+    /** Global storefront order. 0 for new products until the owner arranges them. */
+    position: { type: Number, default: 0, index: true },
     created_at: { type: String, required: true },
     updated_at: { type: String, required: true },
   },
   { collection: "products", versionKey: false },
 );
+ProductSchema.index({ status: 1, created_at: -1 });
+ProductSchema.index({ status: 1, category_id: 1, position: 1 });
 
 const ProductColorSchema = new Schema(
   {
@@ -74,6 +81,41 @@ const ProductColorSchema = new Schema(
   { collection: "product_colors", versionKey: false },
 );
 ProductColorSchema.index({ product_id: 1, name: 1 }, { unique: true });
+ProductColorSchema.index({ product_id: 1, position: 1 });
+
+/*
+ * One row per colour × size pair. A product with colours but no sizes has one
+ * row per colour with `size: null`; a product with sizes but no colours has
+ * one row per size with `color_id: null`. `ProductColor.stock` and
+ * `Product.stock` are derived sums of these rows once a product is migrated.
+ */
+const ProductVariantSchema = new Schema(
+  {
+    product_id: {
+      type: Schema.Types.ObjectId,
+      ref: "Product",
+      required: true,
+      index: true,
+    },
+    color_id: {
+      type: Schema.Types.ObjectId,
+      ref: "ProductColor",
+      default: null,
+      index: true,
+    },
+    color_name: { type: String, default: null },
+    size: { type: String, default: null },
+    stock: { type: Number, default: 0 },
+    position: { type: Number, default: 0 },
+    created_at: { type: String, required: true },
+  },
+  { collection: "product_variants", versionKey: false },
+);
+ProductVariantSchema.index(
+  { product_id: 1, size: 1, color_id: 1 },
+  { unique: true },
+);
+ProductVariantSchema.index({ product_id: 1, position: 1 });
 
 const StockMoveSchema = new Schema(
   {
@@ -87,11 +129,13 @@ const StockMoveSchema = new Schema(
     reason: { type: String, required: true },
     note: { type: String, default: null },
     color: { type: String, default: null },
+    size: { type: String, default: null },
     order_id: { type: Schema.Types.ObjectId, ref: "Order", default: null },
     created_at: { type: String, required: true, index: true },
   },
   { collection: "stock_moves", versionKey: false },
 );
+StockMoveSchema.index({ product_id: 1, created_at: -1 });
 
 const OrderSchema = new Schema(
   {
@@ -103,6 +147,7 @@ const OrderSchema = new Schema(
     phone: { type: String, required: true },
     address: { type: String, required: true },
     city: { type: String, default: null },
+    delivery_zone: { type: String, default: "dhaka" },
     note: { type: String, default: null },
     status: { type: String, default: "new" },
     subtotal: { type: Number, required: true },
@@ -111,6 +156,7 @@ const OrderSchema = new Schema(
     tracking_id: { type: String, default: null },
     courier: { type: String, default: null },
     created_at: { type: String, required: true, index: true },
+    updated_at: { type: String, default: null },
   },
   { collection: "orders", versionKey: false },
 );
@@ -118,6 +164,7 @@ OrderSchema.index(
   { public_token: 1 },
   { unique: true, partialFilterExpression: { public_token: { $type: "string" } } },
 );
+OrderSchema.index({ status: 1, created_at: -1 });
 
 const OrderItemSchema = new Schema(
   {
@@ -171,12 +218,123 @@ const MediaSchema = new Schema(
   { collection: "media", versionKey: false },
 );
 
+const LedgerEntrySchema = new Schema(
+  {
+    /** "income" covers other sales; "expense" covers money spent. */
+    kind: { type: String, enum: ["income", "expense"], default: "expense" },
+    title: { type: String, required: true },
+    amount: { type: Number, required: true },
+    category: { type: String, default: "other" },
+    note: { type: String, default: null },
+    /** When an income entry sold inventory, the product it came from. */
+    product_id: { type: Schema.Types.ObjectId, ref: "Product", default: null },
+    color_id: { type: Schema.Types.ObjectId, ref: "ProductColor", default: null },
+    size: { type: String, default: null },
+    qty: { type: Number, default: null },
+    /** Snapshots so the ledger still reads correctly if a product is deleted. */
+    product_name: { type: String, default: null },
+    color_name: { type: String, default: null },
+    /** Manual receipt that produced this income entry, when it came from one. */
+    receipt_id: {
+      type: Schema.Types.ObjectId,
+      ref: "ManualReceipt",
+      default: null,
+      index: true,
+    },
+    /** YYYY-MM-DD in the store timezone. The date the money moved. */
+    entry_date: { type: String, required: true, index: true },
+    created_at: { type: String, required: true },
+  },
+  { collection: "ledger_entries", versionKey: false },
+);
+LedgerEntrySchema.index({ kind: 1, created_at: -1 });
+LedgerEntrySchema.index({ entry_date: -1, created_at: -1 });
+
+const ManualReceiptItemSchema = new Schema(
+  {
+    description: { type: String, required: true },
+    qty: { type: Number, required: true },
+    /** Product price × qty at the time the receipt was created. */
+    amount: { type: Number, required: true },
+    product_id: { type: Schema.Types.ObjectId, ref: "Product", default: null },
+    color_id: { type: Schema.Types.ObjectId, ref: "ProductColor", default: null },
+    color_name: { type: String, default: null },
+    size: { type: String, default: null },
+    unit_price: { type: Number, default: 0 },
+  },
+  { _id: false },
+);
+
+const ManualReceiptSchema = new Schema(
+  {
+    /** Auto-generated short number, e.g. RCPT-261110-0001. */
+    receipt_no: { type: String, required: true, unique: true },
+    /** Entered by the owner and printed large on the PDF. */
+    tracking_no: { type: String, required: true, index: true },
+    /** Optional for walk-in customers. */
+    customer_name: { type: String, default: "" },
+    /** Optional for walk-in customers. */
+    phone: { type: String, default: "" },
+    items: { type: [ManualReceiptItemSchema], default: [] },
+    /** Sum of the item amounts before delivery. */
+    subtotal: { type: Number, default: 0 },
+    /** Delivery location selected by the owner. */
+    delivery_zone: { type: String, enum: ["dhaka", "outside"], default: "dhaka" },
+    /** Delivery charge saved with the receipt. */
+    delivery_fee: { type: Number, default: 0 },
+    /** Optional address the customer wants the order delivered to. */
+    delivery_address: { type: String, default: "" },
+    /** YYYY-MM-DD in the store timezone. */
+    entry_date: { type: String, required: true, index: true },
+    /** Items subtotal + delivery fee. */
+    total: { type: Number, required: true },
+    created_at: { type: String, required: true, index: true },
+  },
+  { collection: "manual_receipts", versionKey: false },
+);
+
+const ReviewSchema = new Schema(
+  {
+    name: { type: String, required: true },
+    rating: { type: Number, min: 1, max: 5, default: 5 },
+    text: { type: String, required: true },
+    /** Avatar shown beside the review. */
+    image: { type: String, default: null },
+    /** Up to 4 extra photos shown in the review gallery. */
+    images: { type: [String], default: [] },
+    /** 1 = visible on the homepage, 0 = hidden. */
+    is_active: { type: Number, default: 1, index: true },
+    /** Manual display order. */
+    position: { type: Number, default: 0, index: true },
+    created_at: { type: String, required: true },
+  },
+  { collection: "reviews", versionKey: false },
+);
+ReviewSchema.index({ is_active: 1, position: 1 });
+
+/*
+ * One hashed visitor IP per order-tracking attempt. The TTL index below makes
+ * MongoDB drop rows automatically after 15 minutes, which is long enough to
+ * throttle repeated lookups without keeping personal data around.
+ */
+const TrackingAttemptSchema = new Schema(
+  {
+    ip_hash: { type: String, required: true, index: true },
+    created_at: { type: Date, required: true },
+  },
+  { collection: "tracking_attempts", versionKey: false },
+);
+TrackingAttemptSchema.index({ created_at: 1 }, { expireAfterSeconds: 900 });
+
 export const Category: Model<any> =
   (models.Category as Model<any>) || model("Category", CategorySchema);
 export const Product: Model<any> =
   (models.Product as Model<any>) || model("Product", ProductSchema);
 export const ProductColor: Model<any> =
   (models.ProductColor as Model<any>) || model("ProductColor", ProductColorSchema);
+export const ProductVariant: Model<any> =
+  (models.ProductVariant as Model<any>) ||
+  model("ProductVariant", ProductVariantSchema);
 export const StockMove: Model<any> =
   (models.StockMove as Model<any>) || model("StockMove", StockMoveSchema);
 export const Order: Model<any> =
@@ -189,17 +347,31 @@ export const Setting: Model<any> =
   (models.Setting as Model<any>) || model("Setting", SettingSchema);
 export const Media: Model<any> =
   (models.Media as Model<any>) || model("Media", MediaSchema);
+export const LedgerEntry: Model<any> =
+  (models.LedgerEntry as Model<any>) || model("LedgerEntry", LedgerEntrySchema);
+export const ManualReceipt: Model<any> =
+  (models.ManualReceipt as Model<any>) || model("ManualReceipt", ManualReceiptSchema);
+export const Review: Model<any> =
+  (models.Review as Model<any>) || model("Review", ReviewSchema);
+export const TrackingAttempt: Model<any> =
+  (models.TrackingAttempt as Model<any>) ||
+  model("TrackingAttempt", TrackingAttemptSchema);
 
 export const ALL_MODELS = [
   Category,
   Product,
   ProductColor,
+  ProductVariant,
   StockMove,
   Order,
   OrderItem,
   Counter,
   Setting,
   Media,
+  LedgerEntry,
+  ManualReceipt,
+  Review,
+  TrackingAttempt,
 ];
 
 /* ------------------------------- helpers ------------------------------- */
@@ -233,12 +405,19 @@ export function categoryDTO(doc: any) {
     parent_id: idOf(doc.parent_id),
     position: doc.position ?? 0,
     is_active: doc.is_active ?? 1,
+    image: doc.image ?? null,
     created_at: doc.created_at,
   };
 }
 
 export function productDTO(doc: any) {
   if (!doc) return undefined;
+  const videos = (Array.isArray(doc.video_urls) ? doc.video_urls : [])
+    .map((value: unknown) => String(value ?? "").trim())
+    .filter(Boolean);
+  const legacy = String(doc.video_url ?? "").trim();
+  if (legacy && !videos.includes(legacy)) videos.push(legacy);
+
   return {
     id: idOf(doc._id)!,
     name: doc.name,
@@ -249,10 +428,13 @@ export function productDTO(doc: any) {
     compare_at_price: doc.compare_at_price ?? null,
     category_id: idOf(doc.category_id)!,
     image: doc.image ?? null,
+    video_url: videos[0] ?? null,
+    video_urls: videos,
     stock: doc.stock ?? 0,
     low_stock_threshold: doc.low_stock_threshold ?? 5,
     status: doc.status ?? "active",
     sizes: doc.sizes ?? null,
+    position: doc.position ?? 0,
     created_at: doc.created_at,
     updated_at: doc.updated_at,
   };
@@ -271,6 +453,19 @@ export function productColorDTO(doc: any) {
   };
 }
 
+export function productVariantDTO(doc: any) {
+  if (!doc) return undefined;
+  return {
+    id: idOf(doc._id)!,
+    product_id: idOf(doc.product_id)!,
+    color_id: idOf(doc.color_id),
+    color_name: doc.color_name ?? null,
+    size: doc.size ?? null,
+    stock: doc.stock ?? 0,
+    position: doc.position ?? 0,
+  };
+}
+
 export function stockMoveDTO(doc: any) {
   if (!doc) return undefined;
   return {
@@ -280,6 +475,7 @@ export function stockMoveDTO(doc: any) {
     reason: doc.reason,
     note: doc.note ?? null,
     color: doc.color ?? null,
+    size: doc.size ?? null,
     order_id: idOf(doc.order_id),
     created_at: doc.created_at,
   };
@@ -295,6 +491,7 @@ export function orderDTO(doc: any) {
     phone: doc.phone,
     address: doc.address,
     city: doc.city ?? null,
+    delivery_zone: doc.delivery_zone === "outside" ? "outside" : "dhaka",
     note: doc.note ?? null,
     status: doc.status ?? "new",
     subtotal: doc.subtotal,
@@ -303,6 +500,7 @@ export function orderDTO(doc: any) {
     tracking_id: doc.tracking_id ?? null,
     courier: doc.courier ?? null,
     created_at: doc.created_at,
+    updated_at: doc.updated_at ?? doc.created_at,
   };
 }
 
@@ -319,6 +517,77 @@ export function orderItemDTO(doc: any) {
     color_id: idOf(doc.color_id),
     unit_price: doc.unit_price,
     qty: doc.qty,
+  };
+}
+
+export function ledgerEntryDTO(doc: any) {
+  if (!doc) return undefined;
+  return {
+    id: idOf(doc._id)!,
+    kind: doc.kind === "income" ? "income" : "expense",
+    title: doc.title,
+    amount: doc.amount,
+    category: doc.category ?? "other",
+    note: doc.note ?? null,
+    product_id: idOf(doc.product_id),
+    color_id: idOf(doc.color_id),
+    size: doc.size ?? null,
+    qty: doc.qty ?? null,
+    product_name: doc.product_name ?? null,
+    color_name: doc.color_name ?? null,
+    receipt_id: idOf(doc.receipt_id),
+    entry_date: doc.entry_date,
+    created_at: doc.created_at,
+  };
+}
+
+export function manualReceiptDTO(doc: any) {
+  if (!doc) return undefined;
+  return {
+    id: idOf(doc._id)!,
+    receipt_no: doc.receipt_no,
+    tracking_no: doc.tracking_no,
+    customer_name: doc.customer_name ?? "",
+    phone: doc.phone ?? "",
+    items: (Array.isArray(doc.items) ? doc.items : []).map((item: any) => ({
+      description: item.description,
+      qty: Number(item.qty) || 0,
+      amount: Number(item.amount) || 0,
+      product_id: idOf(item.product_id),
+      color_id: idOf(item.color_id),
+      color_name: item.color_name ?? null,
+      size: item.size ?? null,
+      unit_price: Number(item.unit_price) || 0,
+    })),
+    subtotal:
+      Number(doc.subtotal) ||
+      (Array.isArray(doc.items) ? doc.items : []).reduce(
+        (sum: number, item: any) => sum + (Number(item.amount) || 0),
+        0,
+      ),
+    delivery_zone: doc.delivery_zone === "outside" ? "outside" : "dhaka",
+    delivery_fee: Number(doc.delivery_fee) || 0,
+    delivery_address: doc.delivery_address ?? "",
+    entry_date: doc.entry_date,
+    total: Number(doc.total) || 0,
+    created_at: doc.created_at,
+  };
+}
+
+export function reviewDTO(doc: any) {
+  if (!doc) return undefined;
+  return {
+    id: idOf(doc._id)!,
+    name: doc.name,
+    rating: Math.min(5, Math.max(1, Number(doc.rating) || 5)),
+    text: doc.text,
+    image: doc.image ?? null,
+    images: (Array.isArray(doc.images) ? doc.images : [])
+      .map((value: unknown) => String(value ?? "").trim())
+      .filter(Boolean),
+    is_active: doc.is_active === 0 ? 0 : 1,
+    position: Number(doc.position) || 0,
+    created_at: doc.created_at,
   };
 }
 

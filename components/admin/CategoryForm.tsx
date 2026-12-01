@@ -1,8 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { saveCategory, type AdminState } from "@/app/admin/actions";
+import { ImagePicker } from "@/components/admin/ImagePicker";
+import { ProductArt } from "@/components/ProductArt";
 import type { Category } from "@/lib/types";
 
 function Submit({ label }: { label: string }) {
@@ -17,11 +19,14 @@ function Submit({ label }: { label: string }) {
 export function CategoryForm({
   category,
   roots,
+  defaultParentId,
 }: {
   category?: Category | null;
   roots: Category[];
+  defaultParentId?: string;
 }) {
   const [state, formAction] = useActionState<AdminState, FormData>(saveCategory, {});
+  const [image, setImage] = useState(category?.image ?? "");
 
   return (
     <form action={formAction} className="space-y-3">
@@ -54,7 +59,9 @@ export function CategoryForm({
         <select
           id={`parent-${category?.id ?? "new"}`}
           name="parent_id"
-          defaultValue={category?.parent_id ? String(category.parent_id) : ""}
+          defaultValue={
+            category?.parent_id ? String(category.parent_id) : (defaultParentId ?? "")
+          }
           className="input"
         >
           <option value="">Top level</option>
@@ -66,6 +73,27 @@ export function CategoryForm({
               </option>
             ))}
         </select>
+      </div>
+
+      <div>
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="h-20 w-[106px] shrink-0 overflow-hidden rounded-[6px] border border-line bg-raised">
+            <ProductArt
+              name={category?.name || "New category"}
+              image={image || null}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <ImagePicker
+              id={`image-${category?.id ?? "new"}`}
+              label="Cover image"
+              value={image}
+              onChange={setImage}
+              hint="Shown on the homepage category card. Upload a picture or paste an image URL. Leave blank for the gradient tile."
+            />
+            <input type="hidden" name="image" value={image} />
+          </div>
+        </div>
       </div>
 
       <div className="flex items-center gap-2 pt-1">

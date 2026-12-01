@@ -1,24 +1,25 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { CompanySettingsForm } from "@/components/admin/CompanySettingsForm";
 import { SettingsForm } from "@/components/admin/SettingsForm";
+import { ContactSettingsForm } from "@/components/admin/ContactSettingsForm";
+import { AdminProfileForm } from "@/components/admin/AdminProfileForm";
 import { getSettings } from "@/lib/queries";
-import {
-  CURRENCY_CODE,
-  CURRENCY_SYMBOL,
-  DEFAULT_FREE_SHIPPING_THRESHOLD,
-  DEFAULT_SHIPPING_FEE,
-  STORE_NAME,
-} from "@/lib/config";
+import { CURRENCY_CODE, CURRENCY_SYMBOL, STORE_NAME, STORE_PHONE } from "@/lib/config";
+import { deliveryFees } from "@/lib/delivery";
+import { storeContact } from "@/lib/settings";
 
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
   const sp = await searchParams;
   const settings = await getSettings();
+  const fees = deliveryFees(settings);
+  const contact = storeContact(settings);
 
   return (
     <>
@@ -30,6 +31,12 @@ export default async function SettingsPage({
       {sp.saved && (
         <div className="mb-5 rounded-[6px] border border-success/25 bg-success-soft px-4 py-3 text-[13px] text-success">
           Settings saved.
+        </div>
+      )}
+
+      {sp.error && (
+        <div className="mb-5 rounded-[6px] border border-danger/25 bg-danger-soft px-4 py-3 text-[13px] text-danger">
+          {sp.error}
         </div>
       )}
 
@@ -46,18 +53,60 @@ export default async function SettingsPage({
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
-        <section className="card p-5">
-          <h2 className="text-[13px] font-semibold text-ink">Delivery</h2>
-          <p className="mt-1 mb-4 text-[12px] text-muted">
-            Applied at checkout. Orders at or above the threshold ship free.
-          </p>
-          <SettingsForm
-            shippingFee={Number(settings.shipping_fee ?? DEFAULT_SHIPPING_FEE)}
-            freeThreshold={Number(
-              settings.free_shipping_threshold ?? DEFAULT_FREE_SHIPPING_THRESHOLD,
-            )}
-          />
-        </section>
+        <div className="space-y-6">
+          <section className="card p-5">
+            <h2 className="text-[13px] font-semibold text-ink">Company</h2>
+            <p className="mt-1 mb-4 text-[12px] text-muted">
+              The trading name used across the storefront, on receipts and in the browser title.
+            </p>
+            <CompanySettingsForm defaultValue={settings.store_name ?? STORE_NAME} />
+          </section>
+
+          <section className="card p-5">
+            <h2 className="text-[13px] font-semibold text-ink">Admin profile</h2>
+            <p className="mt-1 mb-4 text-[12px] text-muted">
+              Your name and picture appear in the owner console topbar and dashboard.
+            </p>
+            <AdminProfileForm
+              adminName={settings.admin_name?.trim() || "Owner"}
+              adminAvatar={settings.admin_avatar ?? ""}
+            />
+          </section>
+
+          <section className="card p-5">
+            <h2 className="text-[13px] font-semibold text-ink">Delivery</h2>
+            <p className="mt-1 mb-4 text-[12px] text-muted">
+              Applied at checkout based on the customer&apos;s delivery area. Free delivery can be
+              switched on or off.
+            </p>
+            <SettingsForm
+              shippingFee={fees.dhaka}
+              shippingFeeOutside={fees.outside}
+              freeThreshold={fees.freeThreshold}
+              freeEnabled={fees.freeEnabled}
+            />
+          </section>
+
+          <section className="card p-5">
+            <h2 className="text-[13px] font-semibold text-ink">
+              Contact, social &amp; booking money
+            </h2>
+            <p className="mt-1 mb-4 text-[12px] text-muted">
+              These details appear across the storefront, at checkout, on the order page and on
+              the receipt. Change a number here once and every page follows.
+            </p>
+            <ContactSettingsForm
+              storePhone={settings.store_phone?.trim() || STORE_PHONE}
+              storeAddress={settings.store_address ?? ""}
+              bkashNumber={settings.bkash_number ?? ""}
+              whatsappNumber={settings.whatsapp_number ?? ""}
+              bookingAmount={settings.booking_amount ?? ""}
+              facebookUrl={settings.facebook_url ?? ""}
+              instagramUrl={settings.instagram_url ?? ""}
+              youtubeUrl={settings.youtube_url ?? ""}
+            />
+          </section>
+        </div>
 
         <aside className="space-y-4">
           <section className="card p-5">
@@ -76,6 +125,25 @@ export default async function SettingsPage({
               <div className="flex justify-between gap-4">
                 <dt className="text-muted">Payment</dt>
                 <dd className="font-medium">Cash on delivery</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Phone</dt>
+                <dd className="font-medium tabular-nums">{contact.phoneDisplay}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">bKash</dt>
+                <dd className="font-medium tabular-nums">{contact.bkashDisplay}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Booking money</dt>
+                <dd className="font-medium tabular-nums">
+                  {CURRENCY_SYMBOL}
+                  {contact.bookingAmount}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Address</dt>
+                <dd className="max-w-[62%] text-right font-medium">{contact.address}</dd>
               </div>
             </dl>
           </section>

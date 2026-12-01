@@ -77,6 +77,7 @@ export function formatDateTime(iso: string) {
 export const ORDER_STATUSES = [
   "new",
   "confirmed",
+  "packed",
   "shipped",
   "delivered",
   "cancelled",
@@ -87,6 +88,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const ORDER_STATUS_LABEL: Record<string, string> = {
   new: "New",
   confirmed: "Confirmed",
+  packed: "Packed",
   shipped: "Shipped",
   delivered: "Delivered",
   cancelled: "Cancelled",
@@ -95,6 +97,7 @@ export const ORDER_STATUS_LABEL: Record<string, string> = {
 export const ORDER_STATUS_STYLE: Record<string, string> = {
   new: "bg-warning-soft text-warning",
   confirmed: "bg-brand-soft text-brand-ink",
+  packed: "bg-amber-50 text-amber-700",
   shipped: "bg-blue-50 text-blue-700",
   delivered: "bg-success-soft text-success",
   cancelled: "bg-danger-soft text-danger",

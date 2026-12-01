@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  compress: true,
   // Mongoose/libmongodb, Cloudinary and PDFKit ship Node-only code (native
   // bindings / dynamic requires), so keep them outside the server bundle.
   serverExternalPackages: ["mongoose", "mongodb", "cloudinary", "pdfkit"],
@@ -9,6 +11,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/orders/**": [
       "./assets/fonts/**",
+      "./public/logo.jpeg",
       // PDFKit resolves its built-in fonts through dynamic subpath imports
       // (`#standard-fonts/*`), which nft does not trace automatically. Without
       // these the receipt route fails on Vercel when it constructs a document.
@@ -17,6 +20,13 @@ const nextConfig: NextConfig = {
     ],
     "/api/admin/orders/**": [
       "./assets/fonts/**",
+      "./public/logo.jpeg",
+      "./node_modules/pdfkit/js/standard-fonts/**",
+      "./node_modules/pdfkit/js/data/**",
+    ],
+    "/api/admin/receipts/**": [
+      "./assets/fonts/**",
+      "./public/logo.jpeg",
       "./node_modules/pdfkit/js/standard-fonts/**",
       "./node_modules/pdfkit/js/data/**",
     ],

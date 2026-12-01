@@ -4,13 +4,12 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   CURRENCY_SYMBOL,
-  DELIVERY_FEE_DHAKA,
-  DELIVERY_FEE_OUTSIDE,
   STORE_LOGO,
   STORE_NAME,
   STORE_SHORT_NAME,
 } from "@/lib/config";
 import { useCart } from "./CartProvider";
+import { SocialLinks } from "./SocialLinks";
 
 type NavCategory = {
   id: string;
@@ -19,9 +18,32 @@ type NavCategory = {
   children: { id: string; name: string; slug: string }[];
 };
 
-export function SiteHeader({ categories }: { categories: NavCategory[] }) {
+export function SiteHeader({
+  categories,
+  logo,
+  storeName = STORE_NAME,
+  storeShortName = STORE_SHORT_NAME,
+  deliveryFeeDhaka,
+  deliveryFeeOutside,
+  facebookUrl,
+  instagramUrl,
+  whatsappUrl,
+  youtubeUrl,
+}: {
+  categories: NavCategory[];
+  logo?: string;
+  storeName?: string;
+  storeShortName?: string;
+  deliveryFeeDhaka: number;
+  deliveryFeeOutside: number;
+  facebookUrl?: string;
+  instagramUrl?: string;
+  whatsappUrl?: string;
+  youtubeUrl?: string;
+}) {
   const { count, ready } = useCart();
   const [open, setOpen] = useState(false);
+  const hasSocial = Boolean(facebookUrl || instagramUrl || whatsappUrl || youtubeUrl);
 
   return (
     <header className="sticky top-0 z-40">
@@ -29,12 +51,12 @@ export function SiteHeader({ categories }: { categories: NavCategory[] }) {
         <div className="mx-auto flex min-h-9 max-w-[1280px] flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-4 py-1.5 text-center text-[10px] font-medium leading-snug tracking-[0.08em] uppercase sm:gap-x-2 sm:text-[11px] sm:tracking-[0.12em]">
           <span className="whitespace-nowrap">
             Delivery {CURRENCY_SYMBOL}
-            {DELIVERY_FEE_DHAKA} inside Dhaka
+            {deliveryFeeDhaka} inside Dhaka
           </span>
           <span className="whitespace-nowrap">
             <span className="hidden sm:inline">· </span>
             {CURRENCY_SYMBOL}
-            {DELIVERY_FEE_OUTSIDE} outside Dhaka
+            {deliveryFeeOutside} outside Dhaka
           </span>
           <span className="whitespace-nowrap">
             <span className="hidden sm:inline">· </span>Cash on delivery
@@ -43,16 +65,16 @@ export function SiteHeader({ categories }: { categories: NavCategory[] }) {
       </div>
 
       <div className="border-b border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex h-[72px] max-w-[1280px] items-center justify-between gap-6 px-5">
-          <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label={`${STORE_NAME} home`}>
+        <div className="mx-auto flex h-[72px] max-w-[1280px] items-center justify-between gap-3 px-4 sm:gap-6 sm:px-5">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label={`${storeName} home`}>
             <img
-              src={STORE_LOGO}
+              src={logo || STORE_LOGO}
               alt=""
               aria-hidden="true"
-              className="h-12 w-12 rounded-full object-cover ring-1 ring-line"
+              className="h-12 w-12 rounded-full object-cover ring-1 ring-line sm:h-16 sm:w-16"
             />
             <span className="flex flex-col leading-none">
-              <span className="font-script text-[36px] leading-[0.8] text-brand">{STORE_SHORT_NAME}</span>
+              <span className="font-script text-[36px] leading-[0.8] text-brand">{storeShortName}</span>
               <span className="font-brand-serif -mt-1 text-[16px] font-medium italic leading-tight text-muted">
                 collection
               </span>
@@ -90,14 +112,48 @@ export function SiteHeader({ categories }: { categories: NavCategory[] }) {
                 )}
               </div>
             ))}
+
+            <Link
+              href="/track"
+              className="text-[13px] font-medium text-ink-soft transition-colors hover:text-brand"
+            >
+              Track order
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2">
+            {hasSocial && (
+              <div className="hidden sm:block">
+                <SocialLinks
+                  facebook={facebookUrl}
+                  instagram={instagramUrl}
+                  whatsapp={whatsappUrl}
+                  youtube={youtubeUrl}
+                />
+              </div>
+            )}
+
             <Link
               href="/cart"
               className="relative flex h-10 items-center gap-2 rounded-[6px] px-3 text-[13px] font-medium text-ink transition-colors hover:bg-raised"
             >
-              Cart
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="shrink-0"
+              >
+                <path d="M3 4h2l2.3 10.2a1.7 1.7 0 0 0 1.66 1.3h7.9a1.7 1.7 0 0 0 1.66-1.3L20 7H6" />
+                <circle cx="9.5" cy="19.5" r="1.2" />
+                <circle cx="18" cy="19.5" r="1.2" />
+              </svg>
+              <span className="hidden min-[360px]:inline">Cart</span>
               <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[11px] font-semibold text-white">
                 {ready ? count : 0}
               </span>
@@ -128,6 +184,13 @@ export function SiteHeader({ categories }: { categories: NavCategory[] }) {
             >
               All products
             </Link>
+            <Link
+              href="/track"
+              onClick={() => setOpen(false)}
+              className="block py-2 text-sm font-medium text-ink"
+            >
+              Track order
+            </Link>
             {categories.map((cat) => (
               <div key={cat.id} className="py-1">
                 <Link
@@ -149,6 +212,20 @@ export function SiteHeader({ categories }: { categories: NavCategory[] }) {
                 ))}
               </div>
             ))}
+
+            {hasSocial && (
+              <div className="mt-3 flex items-center gap-3 border-t border-line pt-3">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  Follow us
+                </span>
+                <SocialLinks
+                  facebook={facebookUrl}
+                  instagram={instagramUrl}
+                  whatsapp={whatsappUrl}
+                  youtube={youtubeUrl}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>

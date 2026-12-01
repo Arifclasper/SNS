@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { isAuthed } from "@/lib/auth";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { getSettings } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -10,5 +11,17 @@ export default async function ProtectedAdminLayout({
   children: React.ReactNode;
 }) {
   if (!(await isAuthed())) redirect("/admin/login");
-  return <AdminShell>{children}</AdminShell>;
+
+  const settings = await getSettings();
+
+  return (
+    <AdminShell
+      adminName={settings.admin_name?.trim() || "Owner"}
+      adminAvatar={settings.admin_avatar ?? ""}
+      storeLogo={settings.store_logo?.trim() ?? ""}
+      storeName={settings.store_name?.trim() ?? ""}
+    >
+      {children}
+    </AdminShell>
+  );
 }

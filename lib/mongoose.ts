@@ -62,7 +62,11 @@ export async function connectDb(): Promise<typeof mongoose> {
       dbName: MONGODB_DB_NAME,
       bufferCommands: false,
       maxPoolSize: MONGODB_MAX_POOL_SIZE,
+      minPoolSize: 0,
+      maxIdleTimeMS: 60000,
       serverSelectionTimeoutMS: MONGODB_SERVER_SELECTION_TIMEOUT_MS,
+      compressors: ["zlib"],
+      appName: "sns-collection",
     });
   }
 

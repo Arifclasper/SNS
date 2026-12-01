@@ -68,8 +68,10 @@ deployment project settings.
 | `NEXT_PUBLIC_STORE_DESCRIPTION` | No | Store description used in metadata and the footer. |
 | `NEXT_PUBLIC_STORE_LOGO` | No | Logo path or URL. Defaults to `/logo.jpeg`. |
 | `NEXT_PUBLIC_STORE_LANG` | No | `<html lang>` value. Defaults to `en`. |
-| `NEXT_PUBLIC_STORE_PHONE` | No | Footer phone link (`tel:`). |
-| `NEXT_PUBLIC_STORE_PHONE_DISPLAY` | No | Footer phone text. |
+| `NEXT_PUBLIC_STORE_PHONE` | No | Fallback company phone when the `store_phone` setting is empty. |
+| `NEXT_PUBLIC_STORE_PHONE_DISPLAY` | No | Fallback phone text for the footer. |
+| `NEXT_PUBLIC_STORE_ADDRESS` | No | Fallback company address when the `store_address` setting is empty. |
+| `NEXT_PUBLIC_SITE_URL` | No | Canonical public address used for absolute metadata URLs. Defaults to `https://snscollection.vercel.app`. |
 | `NEXT_PUBLIC_CURRENCY_SYMBOL` | No | Currency symbol. Defaults to `৳`. |
 | `NEXT_PUBLIC_CURRENCY_CODE` | No | Currency code shown in settings. Defaults to `BDT`. |
 | `NEXT_PUBLIC_STORE_NUMBER_LOCALE` | No | Number formatting locale. Defaults to `en-US`. |
@@ -117,6 +119,113 @@ their URLs and Cloudinary `public_id` values (the `media` collection is the
 upload record; products and colours store their image URL directly). There is no
 local data folder or database file.
 
+## Working against a copy of live data
+
+`npm run dev` connects to whatever `MONGODB_DB` names, so out of the box it shares
+the production database with https://snscollection.vercel.app. Reads are harmless,
+but every admin action — saving a product, adjusting stock, deleting a review —
+writes to live data. Work against a copy instead. (`data/` below is used only by
+these maintenance scripts; the app itself still has no local data folder.)
+
+```bash
+npm run db:backup
+npm run db:clone -- --from data/backup-<timestamp> --to SNS_Collection_local --drop
+```
+
+`db:backup` writes `data/backup-<timestamp>/` as EJSON, together with the indexes
+and a metadata file with digests. `db:clone` recreates the collections, documents
+and indexes in the target database; `--drop` replaces the target so the copy is a
+clean snapshot rather than a merge.
+
+Point the app at the copy by setting this in `.env.local`, then restart the dev
+server:
+
+```bash
+MONGODB_DB="SNS_Collection_local"
+```
+
+```bash
+npm run db:verify   # referential integrity, counters and indexes
+npm run dev
+```
+
+Nothing else changes: the Vercel project keeps its own environment variables and
+still points at `SNS_Collection`, so the public store is untouched. To refresh the
+copy later, run `db:backup` and `db:clone --drop` again, then restart `npm run dev`.
+
+`data/` is gitignored, so backups and image folders never reach the repository.
+Backups contain customer names, phones and addresses, so keep them out of shared
+or public storage.
+
+### What is not copied
+
+- **Admin credentials.** The password and JWT signing key live in
+  `ADMIN_PASSWORD` and `JWT_SECRET`, not in MongoDB. A copied database still logs
+  in with the values from your local `.env.local`.
+- **Cloudinary images.** Mongo stores only URLs and `public_id` values. The
+  binaries stay in the Cloudinary account (`ww8hc6uk`, folder `sns-shoes`), and
+  the copy points at the same assets.
+- **`counters`, if you copy by hand.** The collection holds
+  `order-day:<YYYY-MM-DD>` and `receipt-day:<YYYY-MM-DD>` documents with
+  `last_value`; without them order and receipt codes restart at `0001` and
+  collide with the unique indexes. `db:backup` and `db:clone` copy every
+  collection, so this only matters for manual exports.
+
+### Destructive verification scripts
+
+`scripts/verify-checkout.mjs` and `scripts/verify-order.mjs` place real orders,
+decrement stock and then restore it and delete their test records. They are meant
+for a local database only; pointed at production they would corrupt live orders
+and stock levels. `scripts/verify-admin.mjs` also writes categories and products.
+Run all three against the local copy, never against `SNS_Collection`.
+
+## Repairing broken product images
+
+Most product and colour photos were uploaded to Facebook's CDN, and those links
+expired (HTTP 403) during November 2026. The storefront uses plain `<img>` tags
+with no error fallback, so an expired URL renders as a broken image.
+
+Start with an audit:
+
+```bash
+npm run img:audit
+```
+
+This writes `data/image-report-<timestamp>.csv` and a manifest of every image
+reference. Open the CSV and read the `expected_filename` column — each row names
+the file that should replace the dead URL. Drop the original photos into
+`data/images-incoming/` with exactly those names (the naming rules are in
+[`data/images-incoming/README.md`](data/images-incoming/README.md)), then dry-run
+the import:
+
+```bash
+npm run img:import -- --from data/images-incoming
+```
+
+The dry run reports which rows would be fixed and changes nothing. When the
+mapping looks right, upload the files and rewrite the URLs:
+
+```bash
+npm run img:import -- --from data/images-incoming --apply
+```
+
+`--apply` uploads each file to Cloudinary and updates the local database
+(products, colours, categories, reviews, settings and media records). The public
+store keeps the old URLs until production is updated too:
+
+```bash
+npm run img:import -- --from data/images-incoming --apply --live SNS_Collection
+```
+
+Only run that when the owner wants the broken images fixed on
+https://snscollection.vercel.app.
+
+> **Warning:** Cloudinary deletion is not reference-counted. `app/admin/actions.ts`
+> purges the asset behind an image whenever a product, colour, category or review
+> that uses it is edited or deleted. Local and production share the same
+> Cloudinary account, so deleting an image from a local admin session can break
+> the live storefront. Do not use the delete buttons locally as housekeeping.
+
 ## Seeding
 
 A fresh database is seeded with the demo catalogue and default settings on the
@@ -132,9 +241,9 @@ database (or drop the collections) and request the site again.
 - Storefront: `http://localhost:3000`
 - Admin: `http://localhost:3000/admin`
 
-Set `ADMIN_PASSWORD` to your own value in `.env.local`. Production requires a
-16+ character password, and the app refuses known placeholders. Set a 32+
-character `JWT_SECRET`; there is no fallback secret.
+Set `ADMIN_PASSWORD` to your own value in `.env.local`. Production requires at
+least 6 characters and refuses a few known placeholders; use a long unique value
+for a public store. Set a 32+ character `JWT_SECRET`; there is no fallback secret.
 
 The admin session is a 12-hour JWT signed with `JWT_SECRET` and stored in the
 HttpOnly `sns_session` cookie. `middleware.ts` verifies it before `/admin/*`
@@ -148,6 +257,8 @@ in the browser under the localStorage key `sns_cart_v2`; cart lines reference
 products by ObjectId string.
 
 ## Deploy to Vercel
+
+Production: **https://snscollection.vercel.app** (Vercel project `sns.collection`).
 
 1. **Create the database.** In MongoDB Atlas, create a cluster and a database
    user, then copy the `mongodb+srv://...` connection string. The application
@@ -224,11 +335,15 @@ products by ObjectId string.
   confirmation
 - Automatic PDF receipt download on the confirmation page, with a manual fallback
 - Cash-on-delivery flow: orders are placed now and confirmed by phone
+- bKash booking-money note in the cart, checkout, confirmation page and receipt,
+  using the number saved in Settings
+- Facebook, Instagram and WhatsApp links in the header, footer and mobile menu
 - Responsive 2-up mobile grid, 4-up desktop grid, stock status on every product
 
 **Owner console**
 - Dashboard with product, stock and order counters
-- Categories: two levels, ordering, show/hide, guarded delete
+- Categories: two levels, ordering, show/hide, guarded delete; subcategories can
+  be added from a category row or directly inside the product form
 - Products: search, filters, sorting, pagination, create/edit/delete, image
   upload to Cloudinary
 - Stock: inline adjustments with reason and note, plus an adjustment log
@@ -236,7 +351,12 @@ products by ObjectId string.
   returns items to stock and records the reversal
 - Orders: courier and third-party tracking ID, saved to the order and printed on
   the receipt; print and download buttons for the PDF invoice
-- Settings: delivery fee and free-delivery threshold
+- Accounts: day, month, year, custom range and all-time totals for delivered
+  orders, delivery collected, other sales and expenses, with a ledger of manual
+  income and costs; an "other sale" can be linked to a product, which reduces
+  stock (and restores it when the entry is deleted)
+- Settings: delivery fee, free-delivery threshold, company phone and address,
+  booking money amount, bKash and WhatsApp numbers, Facebook and Instagram links
 
 Changing stock anywhere writes a `stock_moves` document, so the on-hand number
 and the history always agree. Cancelling an order reverses its stock

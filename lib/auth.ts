@@ -13,8 +13,11 @@ const WEAK_PASSWORDS = new Set([
   "changeme",
   "password",
   "admin",
-  "sns2026",
 ]);
+
+// The owner explicitly wants the legacy `sns2026` password in production, so
+// the minimum is 6 rather than the previous 16. Keep other placeholders out.
+const MIN_PASSWORD_LENGTH = 6;
 
 export function adminPassword() {
   const value = process.env.ADMIN_PASSWORD;
@@ -26,10 +29,9 @@ export function adminPassword() {
   }
 
   if (process.env.NODE_ENV === "production") {
-    if (value.length < 16) {
+    if (value.length < MIN_PASSWORD_LENGTH) {
       throw new Error(
-        "ADMIN_PASSWORD must be at least 16 characters in production. " +
-          "Generate one with: node -e \"console.log(require('crypto').randomBytes(24).toString('base64url'))\"",
+        `ADMIN_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters in production.`,
       );
     }
     if (WEAK_PASSWORDS.has(value.toLowerCase())) {

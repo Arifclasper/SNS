@@ -2,10 +2,15 @@ import Link from "next/link";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { ProductArt } from "@/components/ProductArt";
 import { StockPill } from "@/components/Pills";
-import { getColorsForProducts, getRecentStockMoves, listProducts } from "@/lib/queries";
+import {
+  getColorsForProducts,
+  getRecentStockMoves,
+  getVariantsForProducts,
+  listProducts,
+} from "@/lib/queries";
 import { adjustStock } from "@/app/admin/actions";
-import { formatDateTime } from "@/lib/utils";
-import type { ProductColor } from "@/lib/types";
+import { formatDateTime, parseSizes } from "@/lib/utils";
+import type { ProductColor, ProductVariant } from "@/lib/types";
 import { ADMIN_STOCK_PAGE_SIZE } from "@/lib/config";
 
 export const metadata = { title: "Stock" };
@@ -16,6 +21,18 @@ const REASONS = [
   { value: "damaged", label: "Damaged" },
   { value: "return", label: "Return" },
 ];
+
+const REASON_LABEL: Record<string, string> = {
+  sold: "Sold — website order",
+  "other-sale": "Other sale",
+  "other-sale-return": "Other sale reversed",
+  "receipt-sale": "Receipt sale",
+  "receipt-return": "Receipt deleted",
+  received: "Received",
+  correction: "Correction",
+  damaged: "Damaged",
+  return: "Return",
+};
 
 export default async function StockPage({
   searchParams,
@@ -42,13 +59,38 @@ export default async function StockPage({
   });
   const recent = await getRecentStockMoves(12);
 
-  const colorRows = await getColorsForProducts(result.rows.map((product) => product.id));
+  const productIds = result.rows.map((product) => product.id);
+  const [colorRows, variantRows] = await Promise.all([
+    getColorsForProducts(productIds),
+    getVariantsForProducts(productIds),
+  ]);
   const colorsByProduct = new Map<string, ProductColor[]>();
   for (const color of colorRows) {
     const list = colorsByProduct.get(color.product_id) ?? [];
     list.push(color);
     colorsByProduct.set(color.product_id, list);
   }
+
+  const variantsByProduct = new Map<string, ProductVariant[]>();
+  for (const variant of variantRows) {
+    const list = variantsByProduct.get(variant.product_id) ?? [];
+    list.push(variant);
+    variantsByProduct.set(variant.product_id, list);
+  }
+
+  const groupVariantsBySize = (variants: ProductVariant[]) => {
+    const groups = new Map<string, ProductVariant[]>();
+    for (const variant of variants) {
+      const key = variant.size ?? "";
+      const list = groups.get(key) ?? [];
+      list.push(variant);
+      groups.set(key, list);
+    }
+    return [...groups.entries()].map(([size, rows]) => ({
+      size: size || null,
+      rows,
+    }));
+  };
 
   const pageHref = (n: number) => {
     const params = new URLSearchParams();
@@ -121,6 +163,17 @@ export default async function StockPage({
             <tbody>
               {result.rows.map((product) => {
                 const colors = colorsByProduct.get(product.id) ?? [];
+                const variants = variantsByProduct.get(product.id) ?? [];
+                const variantGroups = groupVariantsBySize(variants);
+                const sizes = parseSizes(product.sizes);
+                const sizeTotals = new Map<string, number>();
+                for (const variant of variants) {
+                  if (!variant.size) continue;
+                  sizeTotals.set(
+                    variant.size,
+                    (sizeTotals.get(variant.size) ?? 0) + variant.stock,
+                  );
+                }
                 return (
                 <tr key={product.id}>
                   <td>
@@ -138,13 +191,31 @@ export default async function StockPage({
                         <p className="text-[11px] text-muted">
                           {product.sku} · threshold {product.low_stock_threshold}
                         </p>
-                        {colors.length > 0 && (
+                        {variantGroups.length > 0 ? (
+                          <div className="mt-0.5 space-y-0.5">
+                            {variantGroups.map((group) => (
+                              <p
+                                key={group.size ?? "no-size"}
+                                className="max-w-[300px] truncate text-[11px] text-muted"
+                              >
+                                {group.size ? `${group.size} · ` : ""}
+                                {group.rows
+                                  .map((variant) =>
+                                    variant.color_name
+                                      ? `${variant.color_name} ${variant.stock}`
+                                      : `${variant.stock}`,
+                                  )
+                                  .join(" · ")}
+                              </p>
+                            ))}
+                          </div>
+                        ) : colors.length > 0 ? (
                           <p className="mt-0.5 max-w-[280px] truncate text-[11px] text-muted">
                             {colors
                               .map((color) => `${color.name} ${color.stock}`)
                               .join(" · ")}
                           </p>
-                        )}
+                        ) : null}
                       </div>
                     </div>
                   </td>
@@ -159,6 +230,23 @@ export default async function StockPage({
                   <td>
                     <form action={adjustStock} className="flex flex-wrap items-center gap-1.5">
                       <input type="hidden" name="product_id" value={product.id} />
+                      {sizes.length > 0 && (
+                        <select
+                          name="size"
+                          className="input h-8 w-[104px] px-1 text-[12px]"
+                          aria-label={`Size for ${product.name}`}
+                          defaultValue=""
+                          required
+                        >
+                          <option value="">Size…</option>
+                          {sizes.map((size) => (
+                            <option key={size} value={size}>
+                              {size}
+                              {sizeTotals.has(size) ? ` (${sizeTotals.get(size)})` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       {colors.length > 0 && (
                         <select
                           name="color_id"
@@ -265,8 +353,9 @@ export default async function StockPage({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[12px] font-medium text-ink">{move.product_name}</p>
                 <p className="text-[11px] text-muted">
-                  {move.reason}
+                  {REASON_LABEL[move.reason] ?? move.reason}
                   {move.color ? ` · ${move.color}` : ""}
+                  {move.size ? ` · ${move.size}` : ""}
                   {move.note ? ` · ${move.note}` : ""}
                 </p>
               </div>

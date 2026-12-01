@@ -1,7 +1,15 @@
 import Link from "next/link";
+import { AdminImage } from "@/components/admin/AdminImage";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { CallLink } from "@/components/admin/CallLink";
+import { DeleteLedgerButton } from "@/components/admin/DeleteLedgerButton";
+import { DeleteOrderButton } from "@/components/admin/DeleteOrderButton";
+import { DeleteReceiptButton } from "@/components/admin/DeleteReceiptButton";
+import { WhatsAppButton } from "@/components/admin/WhatsAppButton";
 import { ProductArt } from "@/components/ProductArt";
-import { getDashboard } from "@/lib/queries";
+import { getDashboard, getSettings } from "@/lib/queries";
+import { formatDayKey, ledgerCategoryLabel } from "@/lib/accounts";
+import type { LedgerEntry, ManualReceipt, Order } from "@/lib/types";
 import {
   formatDate,
   money,
@@ -11,8 +19,55 @@ import {
 } from "@/lib/utils";
 import { STORE_DATE_LOCALE } from "@/lib/config";
 
-export default async function AdminDashboard() {
-  const data = await getDashboard();
+const ACTIVITY_GRID =
+  "grid grid-cols-[minmax(0,1.4fr)_2.5rem_minmax(0,1fr)_8rem] items-center gap-2";
+
+type DashboardActivity =
+  | { kind: "order"; at: string; order: Order & { item_count: number } }
+  | { kind: "receipt"; at: string; receipt: ManualReceipt }
+  | { kind: "income"; at: string; entry: LedgerEntry }
+  | { kind: "expense"; at: string; entry: LedgerEntry };
+
+export default async function AdminDashboard({
+  searchParams,
+}: {
+  searchParams: Promise<{ deleted?: string; error?: string }>;
+}) {
+  const [data, settings, sp] = await Promise.all([
+    getDashboard(),
+    getSettings(),
+    searchParams,
+  ]);
+
+  const adminName = settings.admin_name?.trim() || "Owner";
+  const adminAvatar = settings.admin_avatar ?? "";
+  const storeLogo = settings.store_logo?.trim() ?? "";
+  const adminInitial = adminName.slice(0, 1).toUpperCase();
+
+  const activities: DashboardActivity[] = [
+    ...data.recentOrders.map((order) => ({
+      kind: "order" as const,
+      at: order.created_at,
+      order,
+    })),
+    ...data.recentReceipts.map((receipt) => ({
+      kind: "receipt" as const,
+      at: receipt.created_at,
+      receipt,
+    })),
+    ...data.recentIncome.map((entry) => ({
+      kind: "income" as const,
+      at: entry.created_at,
+      entry,
+    })),
+    ...data.recentExpenses.map((entry) => ({
+      kind: "expense" as const,
+      at: entry.created_at,
+      entry,
+    })),
+  ]
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 10);
 
   const stats = [
     {
@@ -43,6 +98,13 @@ export default async function AdminDashboard() {
       href: "/admin/orders?status=new",
       tone: data.newOrders > 0 ? "text-brand" : "text-ink",
     },
+    {
+      label: "Manual orders",
+      value: String(data.manualOrders),
+      hint: "offline / manual receipts",
+      href: "/admin/receipts",
+      tone: data.manualOrders > 0 ? "text-brand" : "text-ink",
+    },
   ];
 
   return (
@@ -57,15 +119,55 @@ export default async function AdminDashboard() {
           timeZone: STORE_TIME_ZONE,
         })}
         action={
-          <Link href="/admin/products/new" className="btn btn-primary btn-sm">
-            + New product
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/admin/receipts/new" className="btn btn-secondary btn-sm">
+              Create receipt
+            </Link>
+            <Link href="/admin/products/new" className="btn btn-primary btn-sm">
+              + New product
+            </Link>
+          </div>
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {sp.deleted && (
+        <div className="mb-5 rounded-[6px] border border-success/25 bg-success-soft px-4 py-3 text-[13px] text-success">
+          Manual receipt deleted. Stock and accounts were updated.
+        </div>
+      )}
+      {sp.error && (
+        <div className="mb-5 rounded-[6px] border border-danger/25 bg-danger-soft px-4 py-3 text-[13px] text-danger">
+          That receipt could not be deleted. Please try again.
+        </div>
+      )}
+
+      <section className="card mb-5 flex flex-wrap items-center gap-4 p-5">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-ink font-display text-[20px] font-semibold text-white ring-2 ring-brand-soft">
+          <AdminImage
+            src={adminAvatar.trim()}
+            fallbackSrc={storeLogo}
+            alt={adminAvatar.trim() ? adminName : settings.store_name?.trim() || adminName}
+            className="h-full w-full object-cover"
+            fallback={adminInitial}
+          />
+        </span>
+        <div className="min-w-0">
+          <p className="font-display text-[20px] font-semibold leading-tight text-ink">
+            Welcome back, {adminName}
+          </p>
+          <p className="mt-0.5 text-[12px] text-muted">
+            Here is what is happening in your store today.
+          </p>
+        </div>
+      </section>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {stats.map((stat) => (
-          <Link key={stat.label} href={stat.href} className="card p-5 transition-shadow hover:shadow-sm">
+          <Link
+            key={stat.label}
+            href={stat.href}
+            className="admin-stat card p-5 transition-all"
+          >
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
               {stat.label}
             </p>
@@ -77,7 +179,7 @@ export default async function AdminDashboard() {
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
+      <div className="mt-6 grid items-start gap-6 xl:grid-cols-2">
         <section className="card overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
             <h2 className="text-[13px] font-semibold text-ink">Needs restocking</h2>
@@ -125,44 +227,247 @@ export default async function AdminDashboard() {
         </section>
 
         <section className="card overflow-hidden">
-          <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
-            <h2 className="text-[13px] font-semibold text-ink">Recent orders</h2>
-            <Link href="/admin/orders" className="text-[12px] text-muted hover:text-ink">
-              All orders →
-            </Link>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line px-5 py-3.5">
+            <h2 className="text-[13px] font-semibold text-ink">
+              Recent orders, receipts, sales and expenses
+            </h2>
+            <div className="flex items-center gap-3">
+              <Link href="/admin/orders" className="text-[12px] text-muted hover:text-ink">
+                All orders →
+              </Link>
+              <Link href="/admin/accounts" className="text-[12px] text-muted hover:text-ink">
+                Accounts →
+              </Link>
+            </div>
           </div>
 
-          {data.recentOrders.length === 0 ? (
+          {activities.length === 0 ? (
             <div className="px-5 py-12 text-center">
-              <p className="text-[13px] font-medium text-ink">No orders yet</p>
+              <p className="text-[13px] font-medium text-ink">Nothing recorded yet</p>
               <p className="mt-1 text-[12px] text-muted">
-                Customer orders will appear here.
+                Website orders, manual receipts, sales and expenses will appear here.
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-line">
-              {data.recentOrders.map((order) => (
-                <li key={order.id}>
-                  <Link
-                    href={`/admin/orders/${order.id}`}
-                    className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-raised"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-medium text-ink">{order.customer_name}</p>
-                      <p className="text-[11px] text-muted">
-                        {order.code} · {formatDate(order.created_at)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[13px] font-semibold tabular-nums">{money(order.total)}</p>
-                      <span className={`pill mt-1 ${ORDER_STATUS_STYLE[order.status]}`}>
-                        {ORDER_STATUS_LABEL[order.status]}
-                      </span>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <div className="overflow-x-auto">
+              <div className="min-w-[460px] px-3 py-3">
+                <div
+                  className={`${ACTIVITY_GRID} px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted`}
+                >
+                  <span>Description</span>
+                  <span className="text-center">Qty</span>
+                  <span>Note</span>
+                  <span className="text-right">Money</span>
+                </div>
+
+                <ul className="space-y-1.5">
+                  {activities.map((activity) => {
+                    if (activity.kind === "order") {
+                      const order = activity.order;
+                      return (
+                        <li
+                          key={`order-${order.id}`}
+                          className={`${ACTIVITY_GRID} relative rounded-lg border border-sky-300 bg-sky-100 px-2.5 py-2 transition-colors hover:bg-sky-200`}
+                        >
+                          <Link
+                            href={`/admin/orders/${order.id}`}
+                            aria-label={`Open order ${order.code} for ${order.customer_name}`}
+                            className="absolute inset-0 z-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                          />
+                          <div className="pointer-events-none min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="pill shrink-0 bg-sky-600 text-white">
+                                Website
+                              </span>
+                              <p className="truncate text-[12px] font-medium text-sky-950">
+                                {order.customer_name}
+                              </p>
+                            </div>
+                            <p className="mt-0.5 truncate text-[10px] text-sky-800">
+                              {order.code} · {formatDate(order.created_at)}
+                            </p>
+                          </div>
+                          <span className="pointer-events-none text-center text-[12px] font-semibold tabular-nums text-sky-900">
+                            {order.item_count > 0 ? order.item_count : "—"}
+                          </span>
+                          <span className="pointer-events-none truncate text-[11px] text-sky-800">
+                            {order.note || "—"}
+                          </span>
+                          <div className="pointer-events-none relative z-10 flex items-center justify-end gap-1.5">
+                            <div className="text-right">
+                              <p className="whitespace-nowrap text-[14px] font-bold tabular-nums text-ink">
+                                {money(order.total)}
+                              </p>
+                              <span
+                                className={`pill mt-0.5 ${ORDER_STATUS_STYLE[order.status]}`}
+                              >
+                                {ORDER_STATUS_LABEL[order.status]}
+                              </span>
+                            </div>
+                            <div className="pointer-events-auto flex shrink-0 items-center gap-0.5">
+                              <WhatsAppButton order={order} compact />
+                              <DeleteOrderButton
+                                id={order.id}
+                                code={order.code}
+                                returnTo="/admin"
+                              />
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    }
+
+                    if (activity.kind === "receipt") {
+                      const receipt = activity.receipt;
+                      const itemCount = receipt.items.reduce((sum, item) => sum + item.qty, 0);
+                      return (
+                        <li
+                          key={`receipt-${receipt.id}`}
+                          className={`${ACTIVITY_GRID} relative rounded-lg border border-emerald-300 bg-emerald-100 px-2.5 py-2 transition-colors hover:bg-emerald-200`}
+                        >
+                          <Link
+                            href={`/admin/receipts/${receipt.id}`}
+                            aria-label={`Open receipt ${receipt.receipt_no} for ${
+                              receipt.customer_name || "walk-in customer"
+                            }`}
+                            className="absolute inset-0 z-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                          />
+                          <div className="pointer-events-none min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="pill shrink-0 bg-emerald-600 text-white">
+                                Manual
+                              </span>
+                              <p className="truncate text-[12px] font-medium text-emerald-950">
+                                {receipt.customer_name || "Walk-in customer"}
+                              </p>
+                            </div>
+                            <p className="mt-0.5 truncate text-[10px] text-emerald-800">
+                              {receipt.receipt_no} · {receipt.tracking_no} ·{" "}
+                              {formatDate(receipt.created_at)}
+                            </p>
+                          </div>
+                          <span className="pointer-events-none text-center text-[12px] font-semibold tabular-nums text-emerald-900">
+                            {itemCount > 0 ? itemCount : "—"}
+                          </span>
+                          <span className="pointer-events-none truncate text-[11px] text-emerald-800">
+                            {receipt.delivery_address ||
+                              (receipt.delivery_zone === "outside"
+                                ? "Outside Dhaka"
+                                : "Inside Dhaka")}
+                          </span>
+                          <div className="pointer-events-none relative z-10 flex flex-col items-end gap-1">
+                            <p className="whitespace-nowrap text-[14px] font-bold tabular-nums text-ink">
+                              {money(receipt.total)}
+                            </p>
+                            <div className="pointer-events-auto flex shrink-0 items-center gap-0.5">
+                              {receipt.phone && <CallLink phone={receipt.phone} compact />}
+                              <Link
+                                href={`/admin/receipts/${receipt.id}/edit`}
+                                className="flex h-7 w-7 items-center justify-center rounded-[6px] text-muted transition-colors hover:bg-raised hover:text-ink"
+                                aria-label={`Edit receipt ${receipt.receipt_no}`}
+                                title="Edit receipt"
+                              >
+                                <svg
+                                  width="14"
+                                  height="14"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.8"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M12 20h9" />
+                                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                                </svg>
+                              </Link>
+                              <DeleteReceiptButton
+                                id={receipt.id}
+                                returnTo="/admin"
+                                label={`Delete receipt ${receipt.receipt_no}`}
+                                compact
+                              />
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    }
+
+                    const entry = activity.entry;
+                    const income = activity.kind === "income";
+                    return (
+                      <li
+                        key={`${activity.kind}-${entry.id}`}
+                        className={`${ACTIVITY_GRID} rounded-lg border px-2.5 py-2 ${
+                          income
+                            ? "border-pink-300 bg-pink-100"
+                            : "border-red-200 bg-red-50"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`pill shrink-0 text-white ${
+                                income ? "bg-pink-700" : "bg-red-600"
+                              }`}
+                            >
+                              {income ? "Sale" : "Expense"}
+                            </span>
+                            <p
+                              className={`truncate text-[12px] font-medium ${
+                                income ? "text-pink-950" : "text-red-950"
+                              }`}
+                            >
+                              {entry.title}
+                            </p>
+                          </div>
+                          <p
+                            className={`mt-0.5 truncate text-[10px] ${
+                              income ? "text-pink-800" : "text-red-700"
+                            }`}
+                          >
+                            {formatDayKey(entry.entry_date)} ·{" "}
+                            {income ? "Income" : ledgerCategoryLabel(entry.category)}
+                          </p>
+                        </div>
+                        <span
+                          className={`text-center text-[12px] font-semibold tabular-nums ${
+                            income ? "text-pink-900" : "text-red-800"
+                          }`}
+                        >
+                          {entry.qty ?? "—"}
+                        </span>
+                        <span
+                          className={`truncate text-[11px] ${
+                            income ? "text-pink-800" : "text-red-700"
+                          }`}
+                        >
+                          {entry.note || "—"}
+                        </span>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <p
+                            className={`whitespace-nowrap text-right text-[14px] font-bold tabular-nums ${
+                              income ? "text-pink-900" : "text-red-700"
+                            }`}
+                          >
+                            {income ? "+" : "−"}
+                            {money(entry.amount)}
+                          </p>
+                          <div className="shrink-0">
+                            <DeleteLedgerButton
+                              id={entry.id}
+                              title={entry.title}
+                              returnTo="/admin"
+                            />
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </div>
           )}
         </section>
       </div>
@@ -176,7 +481,7 @@ export default async function AdminDashboard() {
           <Link
             key={item.href}
             href={item.href}
-            className="group rounded-[10px] border border-dashed border-line-strong bg-surface p-5 transition-colors hover:border-brand"
+            className="admin-quick group rounded-[14px] border border-dashed border-line-strong bg-surface p-5 transition-colors hover:border-brand"
           >
             <p className="text-[13px] font-semibold text-ink group-hover:text-brand">
               {item.label} →

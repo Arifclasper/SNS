@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { placeOrder, type CheckoutState } from "@/app/(shop)/actions";
+import { BookingReminder } from "./BookingReminder";
 import { useCart } from "./CartProvider";
+import { PaymentNotice } from "./PaymentNotice";
 import { ProductArt } from "./ProductArt";
 import { cartLineKey, money } from "@/lib/utils";
+import { shippingForZone, type DeliveryFees, type DeliveryZone } from "@/lib/delivery";
+import type { StoreContact } from "@/lib/settings";
 
 const initial: CheckoutState = {};
 
@@ -52,14 +56,15 @@ function Field({
 }
 
 export function CheckoutForm({
-  shippingFee,
-  freeThreshold,
+  fees,
+  contact,
 }: {
-  shippingFee: number;
-  freeThreshold: number;
+  fees: DeliveryFees;
+  contact: StoreContact;
 }) {
   const [state, formAction] = useActionState(placeOrder, initial);
   const { lines, ready, subtotal } = useCart();
+  const [zone, setZone] = useState<DeliveryZone>("dhaka");
 
   if (ready && lines.length === 0) {
     return (
@@ -73,11 +78,12 @@ export function CheckoutForm({
     );
   }
 
-  const shipping = subtotal >= freeThreshold ? 0 : shippingFee;
+  const shipping = shippingForZone(fees, zone, subtotal);
   const total = subtotal + shipping;
+  const freeDelivery = fees.freeEnabled && subtotal >= fees.freeThreshold;
 
   return (
-    <div className="mx-auto max-w-[1080px] px-5 py-12">
+    <div className="mx-auto max-w-[1080px] px-4 py-8 sm:px-5 sm:py-12">
       <nav className="flex items-center gap-2 text-[12px] text-muted">
         <Link href="/cart" className="hover:text-ink">
           Cart
@@ -88,10 +94,10 @@ export function CheckoutForm({
 
       <h1 className="mt-4 font-display text-[34px] font-semibold text-ink">Checkout</h1>
       <p className="mt-1 text-[13px] text-muted">
-        No payment now. We call to confirm, then you pay the courier.
+        Cash on delivery. Send booking money by bKash to confirm your order faster.
       </p>
 
-      <form action={formAction} className="mt-8 grid gap-10 lg:grid-cols-[1fr_360px]">
+      <form action={formAction} className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
         <input
           type="hidden"
           name="items"
@@ -105,14 +111,16 @@ export function CheckoutForm({
           )}
         />
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           {state.error && (
             <div className="rounded-[6px] border border-danger/30 bg-danger-soft px-4 py-3 text-[13px] text-danger">
               {state.error}
             </div>
           )}
 
-          <div className="card p-6">
+          <PaymentNotice contact={contact} />
+
+          <div className="card p-5 sm:p-6">
             <h2 className="text-[13px] font-semibold uppercase tracking-[0.1em] text-muted">
               Delivery details
             </h2>
@@ -143,6 +151,55 @@ export function CheckoutForm({
                 autoComplete="address-level2"
                 required
               />
+              <div className="sm:col-span-2">
+                <span className="label">Delivery area</span>
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  {[
+                    { value: "dhaka" as const, label: "Inside Dhaka", fee: fees.dhaka },
+                    { value: "outside" as const, label: "Outside Dhaka", fee: fees.outside },
+                  ].map((option) => {
+                    const active = zone === option.value;
+                    return (
+                      <label
+                        key={option.value}
+                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-[8px] border px-3 py-2.5 transition ${
+                          active
+                            ? "border-brand bg-brand-soft"
+                            : "border-line-strong bg-white hover:border-brand"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="delivery_zone"
+                          value={option.value}
+                          checked={active}
+                          onChange={() => setZone(option.value)}
+                          className="sr-only"
+                        />
+                        <span
+                          className={`text-[12px] font-medium ${
+                            active ? "text-brand-ink" : "text-ink"
+                          }`}
+                        >
+                          {option.label}
+                        </span>
+                        <span
+                          className={`text-[12px] font-semibold tabular-nums ${
+                            active ? "text-brand-ink" : "text-ink"
+                          }`}
+                        >
+                          {freeDelivery ? "Free" : money(option.fee)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="mt-1 text-[11px] text-muted">
+                  {freeDelivery
+                    ? `Free delivery unlocked — your order is over ${money(fees.freeThreshold)}.`
+                    : "Delivery charge is added to your total."}
+                </p>
+              </div>
               <div className="sm:col-span-2">
                 <label htmlFor="address" className="label">
                   Delivery address
@@ -181,8 +238,8 @@ export function CheckoutForm({
           </div>
         </div>
 
-        <aside>
-          <div className="card sticky top-[150px] p-6">
+        <aside className="min-w-0">
+          <div className="card p-5 sm:p-6 lg:sticky lg:top-[150px]">
             <h2 className="text-[13px] font-semibold uppercase tracking-[0.1em] text-muted">
               Your order
             </h2>
@@ -221,11 +278,25 @@ export function CheckoutForm({
                 <dt className="text-muted">Subtotal</dt>
                 <dd className="tabular-nums">{money(subtotal)}</dd>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-4">
                 <dt className="text-muted">Delivery</dt>
-                <dd className="tabular-nums">{shipping === 0 ? "Free" : money(shipping)}</dd>
+                <dd className="text-right tabular-nums">
+                  <span className="block">{shipping === 0 ? "Free" : money(shipping)}</span>
+                  <span className="block text-[11px] text-muted">
+                    {zone === "outside" ? "Outside Dhaka" : "Inside Dhaka"}
+                  </span>
+                </dd>
               </div>
             </dl>
+
+            {fees.freeEnabled && shipping > 0 && (
+              <p className="mt-2 text-[11px] text-muted">
+                Free delivery over {money(fees.freeThreshold)}.
+              </p>
+            )}
+            {fees.freeEnabled && shipping === 0 && (
+              <p className="mt-2 text-[11px] text-success">Free delivery applied.</p>
+            )}
 
             <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
               <span className="text-[13px] font-medium">Total</span>
@@ -235,6 +306,10 @@ export function CheckoutForm({
             </div>
 
             <div className="mt-5">
+              <BookingReminder contact={contact} />
+            </div>
+
+            <div className="mt-4">
               <SubmitButton />
             </div>
           </div>

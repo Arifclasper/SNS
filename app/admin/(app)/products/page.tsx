@@ -72,9 +72,14 @@ export default async function ProductsPage({
         title="Products"
         description={`${result.total} ${result.total === 1 ? "product" : "products"} in the catalogue.`}
         action={
-          <Link href="/admin/products/new" className="btn btn-primary btn-sm">
-            + New product
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/admin/products/arrange" className="btn btn-secondary btn-sm">
+              Arrange order
+            </Link>
+            <Link href="/admin/products/new" className="btn btn-primary btn-sm">
+              + New product
+            </Link>
+          </div>
         }
       />
 
@@ -155,6 +160,7 @@ export default async function ProductsPage({
           </label>
           <select id="sort" name="sort" defaultValue={sort} className="input">
             <option value="newest">Newest</option>
+            <option value="manual">Featured order</option>
             <option value="name-asc">Name A–Z</option>
             <option value="price-asc">Price ↑</option>
             <option value="price-desc">Price ↓</option>

@@ -33,17 +33,44 @@ function csv(value: string | undefined, fallback: string): string[] {
 
 export const STORE_NAME = text(process.env.NEXT_PUBLIC_STORE_NAME, "SNS Collection");
 export const STORE_SHORT_NAME = text(process.env.NEXT_PUBLIC_STORE_SHORT_NAME, "SNS");
+
+/**
+ * Default welcome copy for the homepage hero. The owner can override each
+ * line in admin → Homepage; an empty saved value hides that line.
+ */
+export const HOMEPAGE_KICKER = "New season · Ballet & little wonders";
+export const HOMEPAGE_HEADING = "Tiny steps,\nbig twirls.";
+export const HOMEPAGE_SUBTITLE =
+  "Ballerina flats, party shoes and sweet little extras for girls — picked for comfort, made for twirling.";
+export const HOMEPAGE_KICKER_MAX = 80;
+export const HOMEPAGE_HEADING_MAX = 120;
+export const HOMEPAGE_SUBTITLE_MAX = 240;
+
+/** Spoken welcome message played after the customer's first gesture. */
+export const WELCOME_AUDIO_TEXT =
+  "Welcome to SNS Collection, your dream ballerina shoe's haven.";
+
 export const STORE_DESCRIPTION = text(
   process.env.NEXT_PUBLIC_STORE_DESCRIPTION,
   "Ballerina shoes, party flats and sweet little extras for girls — soft steps, made for twirling.",
 );
 export const STORE_LOGO = text(process.env.NEXT_PUBLIC_STORE_LOGO, "/logo.jpeg");
 export const STORE_LANG = text(process.env.NEXT_PUBLIC_STORE_LANG, "en");
-export const STORE_PHONE = text(process.env.NEXT_PUBLIC_STORE_PHONE, "+8801700000000");
+export const STORE_PHONE = text(process.env.NEXT_PUBLIC_STORE_PHONE, "+8801618620992");
 export const STORE_PHONE_DISPLAY = text(
   process.env.NEXT_PUBLIC_STORE_PHONE_DISPLAY,
-  "+880 1700 000000",
+  "+880 1618-620992",
 );
+export const STORE_ADDRESS = text(
+  process.env.NEXT_PUBLIC_STORE_ADDRESS,
+  "Chandrima Block-A, Road no-05, House no-05",
+);
+
+/** Canonical public address of the deployment, used for absolute metadata URLs. */
+export const SITE_URL = text(
+  process.env.NEXT_PUBLIC_SITE_URL,
+  "https://snscollection.vercel.app",
+).replace(/\/+$/, "");
 
 export const CURRENCY_SYMBOL = text(process.env.NEXT_PUBLIC_CURRENCY_SYMBOL, "৳");
 export const CURRENCY_CODE = text(process.env.NEXT_PUBLIC_CURRENCY_CODE, "BDT");
@@ -52,6 +79,16 @@ export const STORE_DATE_LOCALE = text(process.env.NEXT_PUBLIC_STORE_DATE_LOCALE,
 
 export const DELIVERY_FEE_DHAKA = text(process.env.NEXT_PUBLIC_DELIVERY_FEE_DHAKA, "80");
 export const DELIVERY_FEE_OUTSIDE = text(process.env.NEXT_PUBLIC_DELIVERY_FEE_OUTSIDE, "150");
+
+export const BOOKING_PHONE = text(
+  process.env.NEXT_PUBLIC_BOOKING_PHONE,
+  "+8801618620992",
+);
+export const BOOKING_PHONE_DISPLAY = text(
+  process.env.NEXT_PUBLIC_BOOKING_PHONE_DISPLAY,
+  "+880 1618-620992",
+);
+export const BOOKING_AMOUNT = positiveInt(process.env.NEXT_PUBLIC_BOOKING_AMOUNT, 150);
 
 /* --------------------------------- uploads -------------------------------- */
 
@@ -120,6 +157,10 @@ export const ADMIN_PRODUCTS_PAGE_SIZE = positiveInt(
   20,
 );
 export const ADMIN_ORDERS_PAGE_SIZE = positiveInt(process.env.ADMIN_ORDERS_PAGE_SIZE, 20);
+export const ADMIN_RECEIPTS_PAGE_SIZE = positiveInt(
+  process.env.ADMIN_RECEIPTS_PAGE_SIZE,
+  20,
+);
 export const ADMIN_STOCK_PAGE_SIZE = positiveInt(process.env.ADMIN_STOCK_PAGE_SIZE, 25);
 export const HOMEPAGE_PRODUCT_PICKER_LIMIT = positiveInt(
   process.env.HOMEPAGE_PRODUCT_PICKER_LIMIT,

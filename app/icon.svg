@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bow" x1="96" y1="150" x2="416" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffaccd"/>
+      <stop offset="0.55" stop-color="#f05a9e"/>
+      <stop offset="1" stop-color="#d51f6f"/>
+    </linearGradient>
+    <linearGradient id="tail" x1="190" y1="300" x2="320" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f05a9e"/>
+      <stop offset="1" stop-color="#b81458"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="116" fill="#fff5fa"/>
+  <rect x="10" y="10" width="492" height="492" rx="108" fill="none" stroke="#ffe1ee" stroke-width="8"/>
+
+  <path d="M238 292 190 430l58-22 18-100Z" fill="url(#tail)"/>
+  <path d="M274 292 322 430l-58-22-18-100Z" fill="url(#tail)"/>
+  <path d="M243 306 214 398l26-10 10-70Z" fill="#ff9ec7" opacity=".5"/>
+  <path d="M269 306 298 398l-26-10-10-70Z" fill="#ff9ec7" opacity=".5"/>
+
+  <path d="M236 254c-30-44-78-82-118-78-44 4-62 54-50 98 12 44 64 70 112 56 30-9 51-39 56-76Z" fill="url(#bow)"/>
+  <path d="M276 254c30-44 78-82 118-78 44 4 62 54 50 98-12 44-64 70-112 56-30-9-51-39-56-76Z" fill="url(#bow)"/>
+
+  <path d="M232 250c-24-30-56-54-84-58-28-4-46 18-48 46 30-10 62 10 86 38 12 14 20 28 24 44 14-20 20-46 22-70Z" fill="#ffc3da" opacity=".55"/>
+  <path d="M280 250c24-30 56-54 84-58 28-4 46 18 48 46-30-10-62 10-86 38-12 14-20 28-24 44-14-20-20-46-22-70Z" fill="#ffc3da" opacity=".55"/>
+
+  <rect x="220" y="226" width="72" height="72" rx="22" fill="#c21f63"/>
+  <rect x="230" y="234" width="30" height="24" rx="12" fill="#ff9ec7" opacity=".7"/>
+
+  <path d="M392 128l7 18 18 7-18 7-7 18-7-18-18-7 18-7Z" fill="#ffd2e3"/>
+  <path d="M126 190l5 13 13 5-13 5-5 13-5-13-13-5 13-5Z" fill="#ffd2e3"/>
+  <circle cx="408" cy="236" r="7" fill="#ffd2e3"/>
+  <circle cx="108" cy="270" r="6" fill="#ffd2e3"/>
+</svg>

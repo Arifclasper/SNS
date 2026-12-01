@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 
 const OPTIONS = [
+  { value: "manual", label: "Featured" },
   { value: "newest", label: "Newest" },
   { value: "name-asc", label: "Name A–Z" },
   { value: "price-asc", label: "Price: low to high" },
@@ -12,7 +13,7 @@ const OPTIONS = [
 export function SortSelect({ basePath }: { basePath: string }) {
   const router = useRouter();
   const params = useSearchParams();
-  const current = params.get("sort") ?? "newest";
+  const current = params.get("sort") ?? "manual";
 
   return (
     <label className="flex items-center gap-2 text-[13px] text-muted">

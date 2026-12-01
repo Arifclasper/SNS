@@ -15,10 +15,14 @@ function Submit() {
 
 export function SettingsForm({
   shippingFee,
+  shippingFeeOutside,
   freeThreshold,
+  freeEnabled,
 }: {
   shippingFee: number;
+  shippingFeeOutside: number;
   freeThreshold: number;
+  freeEnabled: boolean;
 }) {
   const [state, formAction] = useActionState<AdminState, FormData>(saveSettings, {});
 
@@ -33,7 +37,7 @@ export function SettingsForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="shipping_fee" className="label">
-            Delivery fee (৳)
+            Inside Dhaka delivery fee (৳)
           </label>
           <input
             id="shipping_fee"
@@ -42,6 +46,20 @@ export function SettingsForm({
             min="0"
             step="1"
             defaultValue={shippingFee}
+            className="input tabular-nums"
+          />
+        </div>
+        <div>
+          <label htmlFor="shipping_fee_outside" className="label">
+            Outside Dhaka delivery fee (৳)
+          </label>
+          <input
+            id="shipping_fee_outside"
+            name="shipping_fee_outside"
+            type="number"
+            min="0"
+            step="1"
+            defaultValue={shippingFeeOutside}
             className="input tabular-nums"
           />
         </div>
@@ -58,6 +76,20 @@ export function SettingsForm({
             defaultValue={freeThreshold}
             className="input tabular-nums"
           />
+          <p className="mt-1 text-[11px] text-muted">
+            Used only when free delivery is enabled below.
+          </p>
+        </div>
+        <div className="flex items-end">
+          <label className="flex items-center gap-2 pb-2 text-[13px] text-ink">
+            <input
+              type="checkbox"
+              name="free_shipping_enabled"
+              defaultChecked={freeEnabled}
+              className="h-4 w-4 accent-brand"
+            />
+            Enable free delivery
+          </label>
         </div>
       </div>
 

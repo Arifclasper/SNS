@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { AddToCart, type ColorChoice } from "./AddToCart";
+import { AddToCart, type ColorChoice, type VariantChoice } from "./AddToCart";
 import { ProductArt } from "./ProductArt";
+import { ProductVideoPlayer } from "./ProductVideoPlayer";
+import { resolveVideoSource } from "@/lib/video";
 import { discountPercent, money } from "@/lib/utils";
 
 type DetailProduct = {
@@ -14,6 +16,7 @@ type DetailProduct = {
   price: number;
   compare_at_price: number | null;
   image: string | null;
+  video_urls: string[];
   stock: number;
   low_stock_threshold: number;
 };
@@ -23,35 +26,82 @@ export function ProductDetail({
   categoryLabel,
   sizes,
   colors,
+  variants,
 }: {
   product: DetailProduct;
   categoryLabel: string;
   sizes: string[];
   colors: ColorChoice[];
+  variants: VariantChoice[];
 }) {
   const [selectedColorId, setSelectedColorId] = useState<string | null>(
-    colors[0]?.id ?? null,
+    colors.length === 1 ? colors[0].id : null,
   );
+  const [showVideo, setShowVideo] = useState(false);
+  const [activeVideo, setActiveVideo] = useState<number | null>(null);
 
-  const selectedColor = colors.find((color) => color.id === selectedColorId) ?? colors[0] ?? null;
+  const selectedColor = colors.find((color) => color.id === selectedColorId) ?? null;
   const displayImage = selectedColor?.image || product.image;
+  // Variant stock is authoritative once a product has been migrated; legacy
+  // products fall back to the product total.
+  const totalStock =
+    variants.length > 0
+      ? variants.reduce((sum, variant) => sum + Math.max(0, variant.stock), 0)
+      : product.stock;
   const off = discountPercent(product.price, product.compare_at_price);
+  const videoSources = product.video_urls
+    .map((url) => resolveVideoSource(url))
+    .filter((source): source is NonNullable<ReturnType<typeof resolveVideoSource>> =>
+      Boolean(source),
+    );
+  const activeSource =
+    activeVideo !== null ? (videoSources[activeVideo] ?? null) : null;
+
+  function selectColor(id: string | null) {
+    setShowVideo(false);
+    setActiveVideo(null);
+    setSelectedColorId(id);
+  }
+
+  function selectVideo(index: number) {
+    setActiveVideo(index);
+    setShowVideo(true);
+  }
 
   return (
     <div className="grid gap-10 lg:grid-cols-2 lg:gap-16">
       <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] border border-line bg-raised shadow-[0_30px_70px_-46px_rgba(92,58,74,0.6)]">
-        <ProductArt name={product.name} image={displayImage} />
-        {off !== null && (
-          <span className="absolute left-4 top-4 rounded-full bg-brand px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm">
-            −{off}% today
-          </span>
-        )}
-        {product.stock <= 0 && (
-          <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-[2px]">
-            <span className="rounded-full border border-brand bg-white px-4 py-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-brand">
-              Sold out
-            </span>
-          </div>
+        {showVideo && activeSource ? (
+          <ProductVideoPlayer
+            key={`${activeVideo}-${activeSource.src}`}
+            source={activeSource}
+            title={`${product.name} video`}
+            poster={displayImage}
+            onClose={() => {
+              setShowVideo(false);
+              setActiveVideo(null);
+            }}
+            onEnded={() => {
+              setShowVideo(false);
+              setActiveVideo(null);
+            }}
+          />
+        ) : (
+          <>
+            <ProductArt name={product.name} image={displayImage} />
+            {off !== null && (
+              <span className="absolute left-4 top-4 rounded-full bg-brand px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm">
+                −{off}% today
+              </span>
+            )}
+            {totalStock <= 0 && (
+              <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-[2px]">
+                <span className="rounded-full border border-brand bg-white px-4 py-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-brand">
+                  Sold out
+                </span>
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -93,13 +143,17 @@ export function ProductDetail({
               sku: product.sku,
               price: product.price,
               image: displayImage,
-              stock: product.stock,
+              stock: totalStock,
               low_stock_threshold: product.low_stock_threshold,
               sizes,
             }}
             colors={colors}
-            selectedColorId={selectedColor?.id ?? null}
-            onColorChange={setSelectedColorId}
+            variants={variants}
+            selectedColorId={selectedColorId}
+            onColorChange={selectColor}
+            videoCount={videoSources.length}
+            activeVideo={activeVideo}
+            onVideoSelect={(index) => selectVideo(index)}
           />
         </div>
 

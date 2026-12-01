@@ -5,6 +5,7 @@ export type Category = {
   parent_id: string | null;
   position: number;
   is_active: number;
+  image: string | null;
   created_at: string;
 };
 
@@ -24,10 +25,14 @@ export type Product = {
   compare_at_price: number | null;
   category_id: string;
   image: string | null;
+  video_url: string | null;
+  video_urls: string[];
   stock: number;
   low_stock_threshold: number;
   status: string;
   sizes: string | null;
+  /** Global storefront order; lower numbers appear first. */
+  position: number;
   created_at: string;
   updated_at: string;
 };
@@ -49,6 +54,17 @@ export type ProductColor = {
   created_at: string;
 };
 
+/** One stock row per colour × size pair. */
+export type ProductVariant = {
+  id: string;
+  product_id: string;
+  color_id: string | null;
+  color_name: string | null;
+  size: string | null;
+  stock: number;
+  position: number;
+};
+
 export type StockMove = {
   id: string;
   product_id: string;
@@ -56,6 +72,7 @@ export type StockMove = {
   reason: string;
   note: string | null;
   color: string | null;
+  size: string | null;
   order_id: string | null;
   created_at: string;
 };
@@ -68,6 +85,7 @@ export type Order = {
   phone: string;
   address: string;
   city: string | null;
+  delivery_zone: string;
   note: string | null;
   status: string;
   subtotal: number;
@@ -76,6 +94,7 @@ export type Order = {
   tracking_id: string | null;
   courier: string | null;
   created_at: string;
+  updated_at: string;
 };
 
 export type OrderItem = {
@@ -89,6 +108,98 @@ export type OrderItem = {
   color_id: string | null;
   unit_price: number;
   qty: number;
+};
+
+export type LedgerKind = "income" | "expense";
+
+export type LedgerEntry = {
+  id: string;
+  kind: LedgerKind;
+  title: string;
+  amount: number;
+  category: string;
+  note: string | null;
+  /** Set when the income entry sold inventory. */
+  product_id: string | null;
+  color_id: string | null;
+  size: string | null;
+  qty: number | null;
+  product_name: string | null;
+  color_name: string | null;
+  /** Manual receipt that produced this income entry, when it came from one. */
+  receipt_id: string | null;
+  /** YYYY-MM-DD in the store timezone. */
+  entry_date: string;
+  created_at: string;
+};
+
+export type ManualReceiptItem = {
+  description: string;
+  qty: number;
+  /** Line total for this item. */
+  amount: number;
+  product_id: string | null;
+  color_id: string | null;
+  color_name: string | null;
+  size: string | null;
+  unit_price: number;
+};
+
+export type ManualReceipt = {
+  id: string;
+  /** Auto-generated short receipt number, e.g. RCPT-261110-0001. */
+  receipt_no: string;
+  /** Admin-entered tracking number shown large on the PDF. */
+  tracking_no: string;
+  /** Optional — may be blank for a walk-in customer. */
+  customer_name: string;
+  /** Optional — may be blank. */
+  phone: string;
+  items: ManualReceiptItem[];
+  /** Sum of the item amounts before delivery. */
+  subtotal: number;
+  delivery_zone: "dhaka" | "outside";
+  /** Delivery charge snapshot for this receipt. */
+  delivery_fee: number;
+  /** Optional delivery address. */
+  delivery_address: string;
+  /** YYYY-MM-DD in the store timezone. */
+  entry_date: string;
+  /** Items subtotal + delivery fee. */
+  total: number;
+  created_at: string;
+};
+
+export type Review = {
+  id: string;
+  name: string;
+  /** 1–5 stars. */
+  rating: number;
+  text: string;
+  /** Reviewer avatar. */
+  image: string | null;
+  /** Up to 4 extra photos shown in the review gallery. */
+  images: string[];
+  /** 1 = visible on the homepage, 0 = hidden. */
+  is_active: number;
+  /** Homepage display order. */
+  position: number;
+  created_at: string;
+};
+
+export type ProductStockOption = {
+  id: string;
+  name: string;
+  price: number;
+  stock: number;
+  colors: { id: string; name: string; stock: number }[];
+  variants: {
+    id: string;
+    colorId: string | null;
+    colorName: string | null;
+    size: string | null;
+    stock: number;
+  }[];
 };
 
 /* ------------------------------ homepage hero ----------------------------- */

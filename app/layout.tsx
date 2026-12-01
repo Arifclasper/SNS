@@ -1,13 +1,21 @@
 import type { Metadata } from "next";
-import { STORE_DESCRIPTION, STORE_LANG, STORE_NAME } from "@/lib/config";
+import { SITE_URL, STORE_DESCRIPTION, STORE_LANG, STORE_NAME } from "@/lib/config";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: STORE_NAME,
     template: `%s · ${STORE_NAME}`,
   },
   description: STORE_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: STORE_NAME,
+    title: STORE_NAME,
+    description: STORE_DESCRIPTION,
+    url: "/",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

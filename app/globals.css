@@ -301,6 +301,170 @@
       radial-gradient(46rem 26rem at 52% -18%, rgb(233 213 255 / 0.6), transparent 64%),
       radial-gradient(52rem 28rem at 98% 2%, rgb(219 234 254 / 0.85), transparent 60%);
   }
+
+  /* ----------------------------- admin theme ----------------------------- */
+
+  .admin-app {
+    background:
+      radial-gradient(60rem 34rem at 88% -10%, rgb(253 231 240 / 0.65), transparent 60%),
+      radial-gradient(42rem 26rem at 4% 4%, rgb(255 246 250 / 0.9), transparent 62%),
+      var(--color-raised);
+  }
+
+  .admin-sidebar {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(24rem 18rem at 12% 0%, rgb(253 231 240 / 0.9), transparent 68%),
+      linear-gradient(180deg, #fffdfd 0%, #fff6fa 52%, #fde7f0 100%);
+  }
+
+  .admin-sidebar > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .admin-monogram {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    background: linear-gradient(140deg, #d34079, var(--color-brand) 58%, #ad2359);
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 600;
+    box-shadow: 0 10px 22px -14px rgb(194 47 104 / 0.8);
+  }
+
+  .admin-nav-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .admin-nav-label::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-brand);
+  }
+
+  .admin-nav-active {
+    position: relative;
+  }
+
+  .admin-nav-active::before {
+    content: "";
+    position: absolute;
+    left: -2px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 18px;
+    border-radius: 999px;
+    background: var(--color-brand);
+  }
+
+  .admin-topbar {
+    background: rgb(255 253 253 / 0.88);
+    border-bottom-color: var(--color-line-strong);
+    box-shadow: 0 14px 30px -28px rgb(92 58 74 / 0.45);
+  }
+
+  .admin-app .card {
+    background: linear-gradient(155deg, #fffdfd 0%, #fff8fb 100%);
+    border-color: var(--color-line);
+    border-radius: 16px;
+    box-shadow:
+      0 24px 50px -42px rgb(92 58 74 / 0.5),
+      inset 0 1px 0 rgb(255 255 255 / 0.8);
+  }
+
+  .admin-app .data-table thead th {
+    background: linear-gradient(90deg, #fff6fa, #fde7f0);
+    color: var(--color-brand-ink);
+    border-bottom-color: var(--color-line-strong);
+  }
+
+  .admin-app .data-table tbody tr:nth-child(even) {
+    background: #fffbfd;
+  }
+
+  .admin-app .data-table tbody tr:hover {
+    background: var(--color-brand-soft);
+  }
+
+  .admin-app .input {
+    background: #fffdfd;
+    border-color: var(--color-line-strong);
+  }
+
+  .admin-app .input:focus {
+    box-shadow: 0 0 0 4px rgb(194 47 104 / 0.12);
+  }
+
+  .admin-app .btn-secondary {
+    background: #fff8fb;
+    border-color: var(--color-line-strong);
+    color: var(--color-brand-ink);
+  }
+
+  .admin-app .btn-secondary:hover:not(:disabled) {
+    background: var(--color-brand-soft);
+    border-color: var(--color-brand);
+  }
+
+  .admin-app .pill {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5);
+  }
+
+  .admin-app .admin-stat {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(150deg, #fffdfd 0%, #fff6fa 100%);
+    border-color: var(--color-line);
+  }
+
+  .admin-app .admin-stat::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: linear-gradient(180deg, #d34079, var(--color-brand), #fde7f0);
+    opacity: 0.9;
+  }
+
+  .admin-app .admin-stat:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 26px 50px -38px rgb(194 47 104 / 0.55);
+  }
+
+  .admin-app .admin-quick {
+    background: linear-gradient(150deg, #fffdfd, #fff6fa);
+  }
+
+  .admin-app .admin-quick:hover {
+    background: linear-gradient(150deg, #fff6fa, #fde7f0);
+    border-color: var(--color-brand);
+  }
+
+  .admin-login {
+    background:
+      radial-gradient(52rem 30rem at 12% 0%, rgb(253 231 240 / 0.9), transparent 64%),
+      radial-gradient(46rem 28rem at 100% 100%, rgb(232 240 255 / 0.75), transparent 64%),
+      linear-gradient(145deg, #fffdfd, #fff6fa 55%, #fde7f0);
+  }
+
+  .admin-login-card {
+    background: rgb(255 253 253 / 0.92);
+    border: 1px solid var(--color-line);
+    box-shadow: 0 34px 80px -50px rgb(92 58 74 / 0.65);
+    backdrop-filter: blur(12px);
+  }
 }
 
 @layer utilities {
@@ -352,6 +516,18 @@
     background: radial-gradient(circle, rgb(79 125 224 / 0.24), transparent 68%);
   }
 
+  /*
+   * Neutral variant used by the homepage hero when a background watermark is
+   * selected. It removes the pink blob and watercolor gradients so the picture
+   * reads clearly, while keeping a very soft branded tint. The normal pink
+   * theme returns as soon as the watermark is removed.
+   */
+  .hero-watermark-band {
+    background-image:
+      radial-gradient(58rem 30rem at 6% -12%, rgb(255 255 255 / 0.7), transparent 62%),
+      radial-gradient(52rem 28rem at 98% 2%, rgb(239 246 255 / 0.55), transparent 60%);
+  }
+
   .font-script {
     font-family: var(--font-script);
   }
@@ -362,6 +538,123 @@
 
   .animate-in {
     animation: sns-fade-in 0.25s ease both;
+  }
+
+  @keyframes review-marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  .review-marquee {
+    animation: review-marquee 42s linear infinite;
+  }
+
+  .review-marquee-wrap:hover .review-marquee,
+  .review-marquee-wrap:focus-within .review-marquee {
+    animation-play-state: paused;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .review-marquee {
+      animation: none;
+    }
+    .review-marquee-wrap {
+      overflow-x: auto;
+    }
+  }
+
+  /* ----------------------------- review carousel ----------------------------- */
+
+  .review-carousel-track {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .review-carousel-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .review-carousel-track > [data-review-card] {
+    scroll-snap-align: start;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .review-carousel-track {
+      scroll-behavior: auto;
+    }
+  }
+
+  /* -------------------------- payment notice marquee -------------------------- */
+
+  @keyframes payment-notice-marquee {
+    from {
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      transform: translate3d(-50%, 0, 0);
+    }
+  }
+
+  .payment-notice-wrap {
+    overflow: hidden;
+  }
+
+  .payment-notice-wrap:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -3px;
+  }
+
+  .payment-notice-marquee {
+    display: flex;
+    width: max-content;
+    align-items: center;
+    animation: payment-notice-marquee 26s linear infinite;
+    will-change: transform;
+  }
+
+  .payment-notice-copy {
+    display: block;
+    flex-shrink: 0;
+    padding-right: 3.5rem;
+    white-space: nowrap;
+  }
+
+  .payment-notice-wrap:hover .payment-notice-marquee,
+  .payment-notice-wrap:focus-within .payment-notice-marquee {
+    animation-play-state: paused;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .payment-notice-wrap {
+      overflow: visible;
+    }
+
+    .payment-notice-marquee {
+      display: block;
+      flex: 1 1 0%;
+      width: auto;
+      min-width: 0;
+      animation: none;
+      transform: none;
+      will-change: auto;
+    }
+
+    .payment-notice-marquee [data-payment-copy="duplicate"] {
+      display: none;
+    }
+
+    .payment-notice-copy {
+      padding-right: 0;
+      white-space: normal;
+    }
   }
 
   @keyframes sns-fade-in {
