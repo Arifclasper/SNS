@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type TouchEvent } from "react";
 import { AddToCart, type ColorChoice, type VariantChoice } from "./AddToCart";
 import { ProductArt } from "./ProductArt";
 import { ProductVideoPlayer } from "./ProductVideoPlayer";
@@ -39,9 +39,18 @@ export function ProductDetail({
   );
   const [showVideo, setShowVideo] = useState(false);
   const [activeVideo, setActiveVideo] = useState<number | null>(null);
+  const [availableColorIds, setAvailableColorIds] = useState<string[]>(() =>
+    colors.filter((color) => color.stock > 0).map((color) => color.id),
+  );
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const selectedColor = colors.find((color) => color.id === selectedColorId) ?? null;
   const displayImage = selectedColor?.image || product.image;
+  // Only colours with their own photo make a visible difference when swiped.
+  const swipeColorIds = availableColorIds.filter((id) => {
+    const color = colors.find((entry) => entry.id === id);
+    return Boolean(color?.image);
+  });
   // Variant stock is authoritative once a product has been migrated; legacy
   // products fall back to the product total.
   const totalStock =
@@ -68,9 +77,57 @@ export function ProductDetail({
     setShowVideo(true);
   }
 
+  function changeColour(direction: 1 | -1) {
+    if (swipeColorIds.length < 2) return;
+
+    const currentIndex = selectedColorId
+      ? swipeColorIds.indexOf(selectedColorId)
+      : -1;
+    const nextIndex =
+      currentIndex === -1
+        ? direction > 0
+          ? 0
+          : swipeColorIds.length - 1
+        : (currentIndex + direction + swipeColorIds.length) % swipeColorIds.length;
+
+    selectColor(swipeColorIds[nextIndex]);
+  }
+
+  function handleImageTouchStart(event: TouchEvent<HTMLDivElement>) {
+    if (showVideo) return;
+    const touch = event.touches[0];
+    touchStart.current = { x: touch.clientX, y: touch.clientY };
+  }
+
+  function handleImageTouchEnd(event: TouchEvent<HTMLDivElement>) {
+    if (showVideo) {
+      touchStart.current = null;
+      return;
+    }
+
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start) return;
+
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+
+    // Ignore taps, vertical scrolling and short jitters.
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    changeColour(dx < 0 ? 1 : -1);
+  }
+
   return (
-    <div className="grid gap-10 lg:grid-cols-2 lg:gap-16">
-      <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] border border-line bg-raised shadow-[0_30px_70px_-46px_rgba(92,58,74,0.6)]">
+    <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-16">
+      <div
+        className="relative aspect-[4/5] min-w-0 touch-pan-y overflow-hidden rounded-[20px] border border-line bg-raised shadow-[0_30px_70px_-46px_rgba(92,58,74,0.6)]"
+        onTouchStart={handleImageTouchStart}
+        onTouchEnd={handleImageTouchEnd}
+        onTouchCancel={() => {
+          touchStart.current = null;
+        }}
+      >
         {showVideo && activeSource ? (
           <ProductVideoPlayer
             key={`${activeVideo}-${activeSource.src}`}
@@ -103,9 +160,16 @@ export function ProductDetail({
             )}
           </>
         )}
+        {!showVideo && swipeColorIds.length > 1 && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center sm:hidden">
+            <span className="rounded-full bg-white/85 px-3 py-1 text-[10px] font-medium text-ink-soft shadow-sm backdrop-blur">
+              ‹ Swipe for colours ›
+            </span>
+          </div>
+        )}
       </div>
 
-      <div className="lg:pt-4">
+      <div className="min-w-0 lg:pt-4">
         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
           {categoryLabel}
         </p>
@@ -151,6 +215,7 @@ export function ProductDetail({
             variants={variants}
             selectedColorId={selectedColorId}
             onColorChange={selectColor}
+            onAvailableColorsChange={setAvailableColorIds}
             videoCount={videoSources.length}
             activeVideo={activeVideo}
             onVideoSelect={(index) => selectVideo(index)}

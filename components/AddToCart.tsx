@@ -55,6 +55,7 @@ type Props = {
   variants?: VariantChoice[];
   selectedColorId?: string | null;
   onColorChange?: (id: string | null) => void;
+  onAvailableColorsChange?: (ids: string[]) => void;
   videoCount?: number;
   activeVideo?: number | null;
   onVideoSelect?: (index: number) => void;
@@ -66,6 +67,7 @@ export function AddToCart({
   variants = [],
   selectedColorId = null,
   onColorChange,
+  onAvailableColorsChange,
   videoCount = 0,
   activeVideo = null,
   onVideoSelect,
@@ -80,6 +82,7 @@ export function AddToCart({
   const addedTimerRef = useRef<number | null>(null);
   const warningId = useId();
   const onColorChangeRef = useRef(onColorChange);
+  const onAvailableColorsChangeRef = useRef(onAvailableColorsChange);
 
   // A changed pair should never keep showing the previous "Added" confirmation.
   useEffect(() => {
@@ -93,11 +96,12 @@ export function AddToCart({
     [],
   );
 
-  // Keep the latest callback without making the guarded selection effects
-  // re-run every time the parent passes a new function identity.
+  // Keep the latest callbacks without making the guarded selection effects
+  // re-run every time the parent passes new function identities.
   useEffect(() => {
     onColorChangeRef.current = onColorChange;
-  }, [onColorChange]);
+    onAvailableColorsChangeRef.current = onAvailableColorsChange;
+  }, [onColorChange, onAvailableColorsChange]);
 
   const hasVariants = variants.length > 0;
   const needsSize = product.sizes.length > 0;
@@ -253,6 +257,18 @@ export function AddToCart({
     });
   }
 
+  const availableColorKey = colorOptions
+    .filter((option) => !option.disabled)
+    .map((option) => option.color.id)
+    .join("|");
+
+  // Tell the parent which colours the main photo may swipe through. The key
+  // keeps this effect from firing on every render from a fresh array.
+  useEffect(() => {
+    const ids = availableColorKey ? availableColorKey.split("|") : [];
+    onAvailableColorsChangeRef.current?.(ids);
+  }, [availableColorKey]);
+
   const selectedColorAggregate = selectedColor
     ? colorAggregateStock(selectedColor.id)
     : 0;
@@ -326,6 +342,33 @@ export function AddToCart({
   useEffect(() => {
     setQty((current) => Math.min(current, max));
   }, [max]);
+
+  // When the photo swipe changes the colour, bring its card into view in the
+  // horizontal rail without scrolling the page.
+  useEffect(() => {
+    if (!selectedColorId) return;
+    const rail = colorRailRef.current;
+    if (!rail) return;
+
+    const card = rail.querySelector<HTMLElement>(
+      `[data-color-id="${selectedColorId}"]`,
+    );
+    if (!card) return;
+
+    const railRect = rail.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    const cardLeft = cardRect.left - railRect.left + rail.scrollLeft;
+    const cardRight = cardLeft + cardRect.width;
+
+    if (cardLeft < rail.scrollLeft) {
+      rail.scrollTo({ left: cardLeft, behavior: "smooth" });
+    } else if (cardRight > rail.scrollLeft + rail.clientWidth) {
+      rail.scrollTo({
+        left: cardRight - rail.clientWidth,
+        behavior: "smooth",
+      });
+    }
+  }, [selectedColorId]);
 
   let statusText: string;
   let statusTone: StatusTone;
@@ -570,6 +613,7 @@ export function AddToCart({
           return (
             <button
               key={color.id}
+              data-color-id={color.id}
               type="button"
               onClick={() => {
                 if (!disabled) onColorChange?.(color.id);
