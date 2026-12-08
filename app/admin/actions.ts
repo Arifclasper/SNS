@@ -1574,6 +1574,7 @@ export async function saveHomepageSettings(formData: FormData) {
     homepage_sections: field("homepage_sections"),
     homepage_announcement: field("homepage_announcement"),
     homepage_audio: field("homepage_audio"),
+    homepage_track_button_enabled: field("homepage_track_button_enabled") ?? "1",
     welcome_audio_enabled: welcomeAudioEnabled,
     welcome_audio_text: welcomeAudioText,
   });
@@ -1646,6 +1647,11 @@ export async function saveHomepageSettings(formData: FormData) {
   await Setting.updateOne(
     { _id: "welcome_audio_text" },
     { $set: { value: welcomeAudioText } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "homepage_track_button_enabled" },
+    { $set: { value: content.trackButtonEnabled ? "1" : "0" } },
     { upsert: true },
   );
   await Setting.updateOne(

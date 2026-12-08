@@ -331,6 +331,9 @@ export function HomepageSettingsForm({
   const [musicUrl, setMusicUrl] = useState(content.audio.musicUrl);
   const [volume, setVolume] = useState(content.audio.volume);
   const [loop, setLoop] = useState(content.audio.loop);
+  const [trackButtonEnabled, setTrackButtonEnabled] = useState(
+    content.trackButtonEnabled ?? true,
+  );
   const [welcomeText, setWelcomeText] = useState(welcomeAudioText);
 
   const watermarkMedia = resolveWatermarkMedia(watermark);
@@ -486,6 +489,11 @@ export function HomepageSettingsForm({
       <input type="hidden" name="homepage_audio" value={audioJson} />
       <input
         type="hidden"
+        name="homepage_track_button_enabled"
+        value={trackButtonEnabled ? "1" : "0"}
+      />
+      <input
+        type="hidden"
         name="welcome_audio_enabled"
         value={audioMode === "off" ? "0" : "on"}
       />
@@ -552,6 +560,27 @@ export function HomepageSettingsForm({
               Sentence under the heading. Leave blank to hide.
             </p>
           </div>
+        </div>
+      </section>
+
+      {/* ---------------------------- header options ------------------------ */}
+      <section className="mt-5 rounded-[6px] border border-line p-4">
+        <h3 className="text-[12px] font-semibold text-ink">Header options</h3>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+          Control what appears in the store header.
+        </p>
+
+        <div className="mt-3">
+          <Checkbox
+            id="homepage-track-button-enabled"
+            label="Show Track order button"
+            checked={trackButtonEnabled}
+            onChange={setTrackButtonEnabled}
+          />
+          <p className="mt-1 text-[11px] leading-relaxed text-muted">
+            Shows the location-pin button in the header on phones and computers. The Track
+            order links in the mobile menu and footer stay available.
+          </p>
         </div>
       </section>
 

@@ -96,6 +96,7 @@ export type HomepageContent = {
   sections: HomepageSections;
   announcement: HomepageAnnouncement;
   audio: HomepageAudio;
+  trackButtonEnabled: boolean;
 };
 
 /* -------------------------------- defaults -------------------------------- */
@@ -413,6 +414,7 @@ export function parseHomepageContent(
     },
     announcement: parseAnnouncement(settings.homepage_announcement),
     audio: parseAudio(settings),
+    trackButtonEnabled: asBool(settings.homepage_track_button_enabled, true),
   };
 }
 

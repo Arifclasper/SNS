@@ -358,7 +358,8 @@ Production: **https://snscollection.vercel.app** (Vercel project `sns.collection
 - bKash booking-money note in the cart, checkout, confirmation page and receipt,
   using the number saved in Settings
 - Facebook, Instagram and WhatsApp links in the header, footer and mobile menu
-- Pink **Track order** button in the header, plus order tracking by order number
+- **Track order** in the header — plain pin icon on phones, pink button on
+  desktop, hideable from Admin → Homepage — plus tracking by order number
 - Contact form with an admin message inbox (mark read, reply via WhatsApp, delete)
 - Owner-editable landing page text, buttons, info rows, promise cards, section
   headings and top announcement bar
@@ -420,6 +421,8 @@ pictures:
 
 - Welcome text: kicker, big heading and sentence.
 - Both hero buttons: text, link and an on/off switch.
+- The header Track order button: on/off. It shows a plain pin icon on phones
+  and the pink button on desktop; the mobile-menu and footer links stay.
 - The three info rows (Delivery / Payment / Exchange): label, value and on/off.
 - The three promise cards: title, body and on/off.
 - Section headings and links: the categories heading (hidden by default),

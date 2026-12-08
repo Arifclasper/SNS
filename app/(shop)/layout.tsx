@@ -56,6 +56,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
           storeName={storeName}
           storeShortName={storeShortName}
           announcement={announcement}
+          trackButtonEnabled={home.trackButtonEnabled}
           facebookUrl={contact.facebook}
           instagramUrl={contact.instagram}
           whatsappUrl={contact.whatsappUrl}

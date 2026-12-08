@@ -24,6 +24,7 @@ export function SiteHeader({
   instagramUrl,
   whatsappUrl,
   youtubeUrl,
+  trackButtonEnabled = true,
 }: {
   categories: NavCategory[];
   logo?: string;
@@ -35,6 +36,8 @@ export function SiteHeader({
   instagramUrl?: string;
   whatsappUrl?: string;
   youtubeUrl?: string;
+  /** When false, the header Track order button is hidden. */
+  trackButtonEnabled?: boolean;
 }) {
   const { count, ready } = useCart();
   const [open, setOpen] = useState(false);
@@ -116,29 +119,56 @@ export function SiteHeader({
           </nav>
 
           <div className="flex items-center gap-2">
-            <Link
-              href="/track"
-              aria-label="Track order"
-              title="Track order"
-              className="btn btn-primary h-10 gap-1.5 px-3 text-[12px] sm:px-4"
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className="shrink-0"
-              >
-                <path d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z" />
-                <circle cx="12" cy="10" r="2.4" />
-              </svg>
-              <span className="hidden xl:inline">Track order</span>
-            </Link>
+            {trackButtonEnabled && (
+              <>
+                <Link
+                  href="/track"
+                  aria-label="Track order"
+                  title="Track order"
+                  className="flex h-10 w-10 items-center justify-center rounded-[6px] text-ink-soft transition-colors hover:bg-raised hover:text-brand lg:hidden"
+                >
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="shrink-0"
+                  >
+                    <path d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z" />
+                    <circle cx="12" cy="10" r="2.4" />
+                  </svg>
+                </Link>
+
+                <Link
+                  href="/track"
+                  aria-label="Track order"
+                  title="Track order"
+                  className="btn btn-primary h-10 gap-1.5 px-3 text-[12px] sm:px-4 hidden lg:inline-flex"
+                >
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="shrink-0"
+                  >
+                    <path d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z" />
+                    <circle cx="12" cy="10" r="2.4" />
+                  </svg>
+                  <span className="hidden xl:inline">Track order</span>
+                </Link>
+              </>
+            )}
 
             {hasSocial && (
               <div className="hidden sm:block">
