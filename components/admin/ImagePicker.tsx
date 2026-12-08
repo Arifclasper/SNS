@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { DIRECT_IMAGE_MAX_MB } from "@/lib/config";
+import { cloudinaryImage } from "@/lib/images";
 import { IMAGE_ACCEPT, uploadImageFile } from "@/lib/upload-image";
 
 const SOCIAL_CDN_HOSTS = ["fbcdn.net", "facebook.com", "instagram.com", "cdninstagram.com"];
@@ -168,8 +170,9 @@ export function ImagePicker({
               >
                 {previewAvailable ? (
                   // Admin media values can be Cloudinary URLs, local routes or pasted links.
+                  // Cloudinary's f_auto transform renders HEIC originals as JPEG/WebP.
                   <img
-                    src={value}
+                    src={cloudinaryImage(value, 200)}
                     alt=""
                     aria-hidden="true"
                     className="h-full w-full object-cover"
@@ -206,7 +209,7 @@ export function ImagePicker({
                   : "Click to browse or drag and drop."}
               </span>
               <span className="mt-0.5 block text-[10px] leading-relaxed text-muted">
-                JPG, PNG, WebP, GIF or AVIF · up to 4 MB
+                JPG, PNG, WebP, GIF, AVIF or HEIC · up to {DIRECT_IMAGE_MAX_MB} MB
               </span>
             </span>
           </span>

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { isAuthed } from "@/lib/auth";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { getSettings } from "@/lib/queries";
+import { unreadMessageCount } from "@/lib/messages";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,10 @@ export default async function ProtectedAdminLayout({
 }) {
   if (!(await isAuthed())) redirect("/admin/login");
 
-  const settings = await getSettings();
+  const [settings, unreadMessages] = await Promise.all([
+    getSettings(),
+    unreadMessageCount().catch(() => 0),
+  ]);
 
   return (
     <AdminShell
@@ -20,6 +24,7 @@ export default async function ProtectedAdminLayout({
       adminAvatar={settings.admin_avatar ?? ""}
       storeLogo={settings.store_logo?.trim() ?? ""}
       storeName={settings.store_name?.trim() ?? ""}
+      unreadMessages={unreadMessages}
     >
       {children}
     </AdminShell>

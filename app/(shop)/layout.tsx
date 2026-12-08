@@ -10,7 +10,7 @@ import {
   STORE_SHORT_NAME,
   WELCOME_AUDIO_TEXT,
 } from "@/lib/config";
-import { deliveryFees } from "@/lib/delivery";
+import { announcementLines, parseHomepageContent } from "@/lib/homepage-content";
 import { storeContact } from "@/lib/settings";
 
 export const revalidate = 300;
@@ -32,9 +32,9 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
   const logo = settings.store_logo?.trim() || STORE_LOGO;
   const storeName = settings.store_name?.trim() || STORE_NAME;
   const storeShortName = storeName.split(/\s+/)[0]?.trim() || STORE_SHORT_NAME;
-  const fees = deliveryFees(settings);
   const contact = storeContact(settings);
-  const welcomeAudioEnabled = settings.welcome_audio_enabled !== "0";
+  const home = parseHomepageContent(settings);
+  const announcement = announcementLines(home, settings);
   const welcomeAudioText = settings.welcome_audio_text?.trim() || WELCOME_AUDIO_TEXT;
   const nav = tree.map((cat) => ({
     id: cat.id,
@@ -55,8 +55,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
           logo={logo}
           storeName={storeName}
           storeShortName={storeShortName}
-          deliveryFeeDhaka={fees.dhaka}
-          deliveryFeeOutside={fees.outside}
+          announcement={announcement}
           facebookUrl={contact.facebook}
           instagramUrl={contact.instagram}
           whatsappUrl={contact.whatsappUrl}
@@ -70,7 +69,13 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
           storeShortName={storeShortName}
           contact={contact}
         />
-        <WelcomeAudio enabled={welcomeAudioEnabled} text={welcomeAudioText} />
+        <WelcomeAudio
+          mode={home.audio.mode}
+          text={welcomeAudioText}
+          musicUrl={home.audio.musicUrl}
+          volume={home.audio.volume}
+          loop={home.audio.loop}
+        />
       </div>
     </CartProvider>
   );

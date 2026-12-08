@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { SmartImage } from "@/components/SmartImage";
 import { Stars } from "@/components/Stars";
 import type { Review } from "@/lib/types";
 
@@ -462,10 +463,11 @@ export function ReviewCarousel({ reviews }: { reviews: Review[] }) {
               <div className="relative flex items-center gap-3">
                 <div className="h-11 w-11 shrink-0 overflow-hidden rounded-full border border-line bg-brand-soft">
                   {review.image ? (
-                    <img
+                    <SmartImage
                       src={review.image}
                       alt=""
-                      loading="lazy"
+                      widths={[44, 88]}
+                      sizes="44px"
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -498,10 +500,11 @@ export function ReviewCarousel({ reviews }: { reviews: Review[] }) {
                       }}
                       className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[10px] border border-line bg-brand-soft transition-colors hover:border-brand sm:h-16 sm:w-16"
                     >
-                      <img
+                      <SmartImage
                         src={src}
                         alt={`Photo ${index + 1} from ${review.name}`}
-                        loading="lazy"
+                        widths={[56, 112, 168]}
+                        sizes="64px"
                         className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105"
                       />
                       {index === 2 && photos.length > 3 && (
@@ -562,10 +565,11 @@ export function ReviewCarousel({ reviews }: { reviews: Review[] }) {
             <div className="flex items-start gap-4 pr-12">
               <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-line bg-brand-soft">
                 {activeReview.image ? (
-                  <img
+                  <SmartImage
                     src={activeReview.image}
                     alt=""
-                    loading="lazy"
+                    widths={[48, 96]}
+                    sizes="48px"
                     className="h-full w-full object-cover"
                   />
                 ) : (
@@ -611,10 +615,10 @@ export function ReviewCarousel({ reviews }: { reviews: Review[] }) {
                       onClick={(event) => openLightbox(activeReview, index, event.currentTarget)}
                       className="group relative aspect-square overflow-hidden rounded-[14px] border border-line bg-brand-soft transition-colors hover:border-brand"
                     >
-                      <img
+                      <SmartImage
                         src={src}
                         alt={`Photo ${index + 1} from ${activeReview.name}`}
-                        loading="lazy"
+                        sizes="(min-width:640px) 25vw, 50vw"
                         className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out motion-safe:group-hover:scale-105"
                       />
                     </button>
@@ -663,11 +667,12 @@ export function ReviewCarousel({ reviews }: { reviews: Review[] }) {
             onClick={(event) => event.stopPropagation()}
             className="flex max-h-full w-full max-w-[900px] flex-col items-center"
           >
-            <img
+            <SmartImage
               src={currentLightboxPhoto}
               alt={`Photo ${lightboxIndex + 1} from ${lightboxReview.name}`}
+              sizes="(min-width:900px) 900px, 100vw"
+              widths={[640, 900, 1280]}
               loading="eager"
-              decoding="async"
               className="max-h-[72vh] w-auto max-w-full rounded-[16px] border border-white/20 object-contain shadow-2xl"
             />
             <figcaption className="mt-4 max-w-[620px] text-center text-[13px] font-medium text-white/90">

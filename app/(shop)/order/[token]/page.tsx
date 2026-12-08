@@ -170,6 +170,12 @@ export default async function OrderPage({
         >
           Track order
         </Link>
+        <Link
+          href={`/contact?order=${encodeURIComponent(order.code)}`}
+          className="btn btn-secondary btn-sm"
+        >
+          Ask about this order
+        </Link>
       </div>
     </div>
   );

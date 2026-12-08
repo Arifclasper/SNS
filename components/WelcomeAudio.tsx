@@ -2,28 +2,35 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const PLAYED_KEY = "sns-welcome-played";
-const MUTED_KEY = "sns-welcome-muted";
+type AudioMode = "off" | "voice" | "music";
 
-function getSpeechSynthesis(): SpeechSynthesis | null {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  return window.speechSynthesis;
+function playedKey(mode: "voice" | "music"): string {
+  return `sns-welcome-played-${mode}`;
 }
 
-function hasPlayed(): boolean {
+function mutedKey(mode: "voice" | "music"): string {
+  return `sns-welcome-muted-${mode}`;
+}
+
+function hasPlayed(mode: "voice" | "music"): boolean {
   try {
-    return window.sessionStorage.getItem(PLAYED_KEY) === "1";
+    return window.sessionStorage.getItem(playedKey(mode)) === "1";
   } catch {
     return false;
   }
 }
 
-function markPlayed() {
+function markPlayed(mode: "voice" | "music") {
   try {
-    window.sessionStorage.setItem(PLAYED_KEY, "1");
+    window.sessionStorage.setItem(playedKey(mode), "1");
   } catch {
     /* private mode can block storage */
   }
+}
+
+function getSpeechSynthesis(): SpeechSynthesis | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  return window.speechSynthesis;
 }
 
 function speak(text: string): boolean {
@@ -53,23 +60,73 @@ function stopSpeaking() {
   getSpeechSynthesis()?.cancel();
 }
 
-export function WelcomeAudio({ enabled, text }: { enabled: boolean; text: string }) {
+export function WelcomeAudio({
+  mode,
+  text,
+  musicUrl,
+  volume,
+  loop,
+}: {
+  mode: AudioMode;
+  text: string;
+  musicUrl: string;
+  volume: number;
+  loop: boolean;
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(false);
 
+  const effectiveMode: "voice" | "music" | null =
+    mode === "off"
+      ? null
+      : mode === "music"
+        ? musicUrl.trim()
+          ? "music"
+          : text.trim()
+            ? "voice"
+            : null
+        : text.trim()
+          ? "voice"
+          : null;
+
   useEffect(() => {
+    if (!effectiveMode) {
+      mutedRef.current = false;
+      setMuted(false);
+      return;
+    }
+
     let stored = false;
     try {
-      stored = window.localStorage.getItem(MUTED_KEY) === "1";
+      stored = window.localStorage.getItem(mutedKey(effectiveMode)) === "1";
     } catch {
       /* private mode can block storage */
     }
     mutedRef.current = stored;
     setMuted(stored);
+  }, [effectiveMode]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !effectiveMode) return;
+    audio.volume = Math.max(0, Math.min(100, volume)) / 100;
+    audio.loop = loop;
+  }, [effectiveMode, volume, loop]);
+
+  const playMusic = useCallback(async () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    try {
+      if (audio.ended) audio.currentTime = 0;
+      await audio.play();
+    } catch {
+      /* Autoplay may still be refused; the sound button lets the customer retry. */
+    }
   }, []);
 
   useEffect(() => {
-    if (!enabled || hasPlayed()) return;
+    if (!effectiveMode || hasPlayed(effectiveMode)) return;
 
     const onGesture = (event: Event) => {
       const target = event.target;
@@ -81,9 +138,13 @@ export function WelcomeAudio({ enabled, text }: { enabled: boolean; text: string
       window.removeEventListener("click", onGesture);
       window.removeEventListener("keydown", onGesture);
 
-      if (hasPlayed()) return;
-      markPlayed();
-      speak(text);
+      if (hasPlayed(effectiveMode)) return;
+      markPlayed(effectiveMode);
+      if (effectiveMode === "music") {
+        void playMusic();
+      } else {
+        speak(text);
+      }
     };
 
     window.addEventListener("click", onGesture);
@@ -92,34 +153,54 @@ export function WelcomeAudio({ enabled, text }: { enabled: boolean; text: string
       window.removeEventListener("click", onGesture);
       window.removeEventListener("keydown", onGesture);
     };
-  }, [enabled, text]);
+  }, [effectiveMode, text, playMusic]);
 
   useEffect(() => {
-    return () => stopSpeaking();
+    return () => {
+      stopSpeaking();
+      audioRef.current?.pause();
+    };
   }, []);
 
   const toggleMute = useCallback(() => {
+    if (!effectiveMode) return;
     const next = !mutedRef.current;
     mutedRef.current = next;
     setMuted(next);
     try {
-      window.localStorage.setItem(MUTED_KEY, next ? "1" : "0");
+      window.localStorage.setItem(mutedKey(effectiveMode), next ? "1" : "0");
     } catch {
       /* private mode can block storage */
     }
 
     if (next) {
       stopSpeaking();
+      audioRef.current?.pause();
       return;
     }
 
-    if (speak(text)) markPlayed();
-  }, [text]);
+    if (effectiveMode === "music") {
+      markPlayed("music");
+      void playMusic();
+      return;
+    }
 
-  if (!enabled) return null;
+    if (speak(text)) markPlayed("voice");
+  }, [effectiveMode, text, playMusic]);
+
+  if (!effectiveMode) return null;
 
   return (
     <div data-welcome-audio="true" className="fixed bottom-4 left-4 z-30 print:hidden">
+      {effectiveMode === "music" && (
+        <audio
+          ref={audioRef}
+          src={musicUrl}
+          loop={loop}
+          preload="none"
+          className="hidden"
+        />
+      )}
       <button
         type="button"
         onClick={toggleMute}

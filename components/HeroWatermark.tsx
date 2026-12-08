@@ -41,9 +41,17 @@ export function HeroWatermark({ image }: { image: string }) {
 
     let frame = 0;
     let running = false;
+    // The drift is slow, so repainting at ~30fps is visually identical while
+    // cutting layout reads and style writes on 60/120Hz phones.
+    const minFrameMs = 1000 / 30;
+    let lastPaint = 0;
 
     const render = (time: number) => {
       if (!running) return;
+
+      frame = window.requestAnimationFrame(render);
+      if (time - lastPaint < minFrameMs) return;
+      lastPaint = time;
 
       const rect = container.getBoundingClientRect();
       const height = rect.height || 1;
@@ -59,8 +67,6 @@ export function HeroWatermark({ image }: { image: string }) {
 
       layer.style.transform = `translate3d(${ambientX}px, ${drift + ambientY}px, 0) scale(${scale})`;
       layer.style.opacity = opacity.toFixed(3);
-
-      frame = window.requestAnimationFrame(render);
     };
 
     const start = () => {
@@ -108,7 +114,7 @@ export function HeroWatermark({ image }: { image: string }) {
             muted
             loop
             playsInline
-            preload="auto"
+            preload="metadata"
             onError={() => {
               if (media.fallback) setUseImageFallback(true);
             }}

@@ -2,12 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import {
-  CURRENCY_SYMBOL,
-  STORE_LOGO,
-  STORE_NAME,
-  STORE_SHORT_NAME,
-} from "@/lib/config";
+import { STORE_LOGO, STORE_NAME, STORE_SHORT_NAME } from "@/lib/config";
+import { SmartImage } from "./SmartImage";
 import { useCart } from "./CartProvider";
 import { SocialLinks } from "./SocialLinks";
 
@@ -23,8 +19,7 @@ export function SiteHeader({
   logo,
   storeName = STORE_NAME,
   storeShortName = STORE_SHORT_NAME,
-  deliveryFeeDhaka,
-  deliveryFeeOutside,
+  announcement = [],
   facebookUrl,
   instagramUrl,
   whatsappUrl,
@@ -34,8 +29,8 @@ export function SiteHeader({
   logo?: string;
   storeName?: string;
   storeShortName?: string;
-  deliveryFeeDhaka: number;
-  deliveryFeeOutside: number;
+  /** Owner-editable top bar lines, already resolved from settings. */
+  announcement?: string[];
   facebookUrl?: string;
   instagramUrl?: string;
   whatsappUrl?: string;
@@ -44,33 +39,32 @@ export function SiteHeader({
   const { count, ready } = useCart();
   const [open, setOpen] = useState(false);
   const hasSocial = Boolean(facebookUrl || instagramUrl || whatsappUrl || youtubeUrl);
+  const announcementItems = announcement.filter((item) => item.trim());
 
   return (
     <header className="sticky top-0 z-40">
-      <div className="announcement-bar">
-        <div className="mx-auto flex min-h-9 max-w-[1280px] flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-4 py-1.5 text-center text-[10px] font-medium leading-snug tracking-[0.08em] uppercase sm:gap-x-2 sm:text-[11px] sm:tracking-[0.12em]">
-          <span className="whitespace-nowrap">
-            Delivery {CURRENCY_SYMBOL}
-            {deliveryFeeDhaka} inside Dhaka
-          </span>
-          <span className="whitespace-nowrap">
-            <span className="hidden sm:inline">· </span>
-            {CURRENCY_SYMBOL}
-            {deliveryFeeOutside} outside Dhaka
-          </span>
-          <span className="whitespace-nowrap">
-            <span className="hidden sm:inline">· </span>Cash on delivery
-          </span>
+      {announcementItems.length > 0 && (
+        <div className="announcement-bar">
+          <div className="mx-auto flex min-h-9 max-w-[1280px] flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-4 py-1.5 text-center text-[10px] font-medium leading-snug tracking-[0.08em] uppercase sm:gap-x-2 sm:text-[11px] sm:tracking-[0.12em]">
+            {announcementItems.map((item, index) => (
+              <span key={`${item}-${index}`} className="whitespace-nowrap">
+                {index > 0 && <span className="hidden sm:inline">· </span>}
+                {item}
+              </span>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="border-b border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto flex h-[72px] max-w-[1280px] items-center justify-between gap-3 px-4 sm:gap-6 sm:px-5">
           <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label={`${storeName} home`}>
-            <img
+            <SmartImage
               src={logo || STORE_LOGO}
               alt=""
-              aria-hidden="true"
+              decorative
+              widths={[96, 128, 192]}
+              sizes="64px"
               className="h-12 w-12 rounded-full object-cover ring-1 ring-line sm:h-16 sm:w-16"
             />
             <span className="flex flex-col leading-none">
@@ -81,7 +75,7 @@ export function SiteHeader({
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-8 lg:flex" aria-label="Main">
+          <nav className="hidden items-center gap-6 lg:flex" aria-label="Main">
             <Link
               href="/products"
               className="text-[13px] font-medium text-ink-soft transition-colors hover:text-brand"
@@ -114,14 +108,38 @@ export function SiteHeader({
             ))}
 
             <Link
-              href="/track"
-              className="text-[13px] font-medium text-ink-soft transition-colors hover:text-brand"
+              href="/contact"
+              className="hidden text-[13px] font-medium text-ink-soft transition-colors hover:text-brand xl:inline-block"
             >
-              Track order
+              Contact
             </Link>
           </nav>
 
           <div className="flex items-center gap-2">
+            <Link
+              href="/track"
+              aria-label="Track order"
+              title="Track order"
+              className="btn btn-primary h-10 gap-1.5 px-3 text-[12px] sm:px-4"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="shrink-0"
+              >
+                <path d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z" />
+                <circle cx="12" cy="10" r="2.4" />
+              </svg>
+              <span className="hidden xl:inline">Track order</span>
+            </Link>
+
             {hasSocial && (
               <div className="hidden sm:block">
                 <SocialLinks
@@ -129,6 +147,8 @@ export function SiteHeader({
                   instagram={instagramUrl}
                   whatsapp={whatsappUrl}
                   youtube={youtubeUrl}
+                  circle={36}
+                  size={20}
                 />
               </div>
             )}
@@ -190,6 +210,13 @@ export function SiteHeader({
               className="block py-2 text-sm font-medium text-ink"
             >
               Track order
+            </Link>
+            <Link
+              href="/contact"
+              onClick={() => setOpen(false)}
+              className="block py-2 text-sm font-medium text-ink"
+            >
+              Contact
             </Link>
             {categories.map((cat) => (
               <div key={cat.id} className="py-1">

@@ -1,9 +1,6 @@
 import {
   BOOKING_AMOUNT,
   BOOKING_PHONE,
-  HOMEPAGE_HEADING,
-  HOMEPAGE_KICKER,
-  HOMEPAGE_SUBTITLE,
   STORE_ADDRESS,
   STORE_PHONE,
 } from "./config";
@@ -103,20 +100,3 @@ export function storeContact(
   };
 }
 
-/**
- * Welcome copy for the homepage hero. A *missing* key falls back to the copy
- * in `lib/config.ts`; a key that was saved as an empty string stays empty so
- * the owner can hide that line. Values are trimmed on read.
- */
-export function homepageCopy(settings: Record<string, string>) {
-  const read = (key: string, fallback: string) => {
-    const value = settings[key] as string | undefined;
-    return value === undefined ? fallback : value.trim();
-  };
-
-  return {
-    kicker: read("homepage_kicker", HOMEPAGE_KICKER),
-    heading: read("homepage_heading", HOMEPAGE_HEADING),
-    subtitle: read("homepage_subtitle", HOMEPAGE_SUBTITLE),
-  };
-}

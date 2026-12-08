@@ -5,32 +5,34 @@ import { headers } from "next/headers";
 import { TrackingAttempt } from "@/lib/models";
 import { ready } from "@/lib/mongoose";
 import { getOrderByCode } from "@/lib/queries";
-import { normalizePhone } from "@/lib/settings";
 
 const MAX_ATTEMPTS = 5;
 const ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
 
-const GENERIC_LOOKUP_ERROR =
-  "We could not find an order matching those details. Please check the order number and phone and try again.";
+const LOOKUP_ERROR =
+  "We could not find an order with that number. Please check it and try again.";
 const GENERIC_ERROR = "Order tracking is temporarily unavailable. Please try again.";
 const RATE_LIMIT_ERROR =
   "Too many tracking attempts. Please wait a few minutes and try again.";
 
-/** Only the fields the customer needs to identify and follow the order. */
+/**
+ * Only the fields the customer needs to follow the order. The lookup is
+ * deliberately *not* allowed to reveal names, phone numbers, addresses, order
+ * totals or the private order token: anyone who guesses a sequential order
+ * code could otherwise read another customer's details.
+ */
 export type TrackedOrder = {
   code: string;
   status: string;
-  total: number;
   tracking_id: string | null;
   courier: string | null;
   created_at: string;
   updated_at: string;
-  public_token: string | null;
 };
 
 export type TrackState = {
   error?: string;
-  fields?: { code?: string; phone?: string };
+  fields?: { code?: string };
   order?: TrackedOrder;
 };
 
@@ -50,25 +52,26 @@ async function hashedClientIp(): Promise<string> {
 }
 
 /**
- * Looks up a customer order by its human-readable code, but only when the
- * phone number matches. Responses deliberately stay identical whether the
- * order is missing or the phone is wrong, so the form cannot be used to
- * enumerate orders or customer numbers.
+ * Looks up a customer order by its human-readable code. No phone number is
+ * required. A per-IP rate limit keeps bulk guessing impractical, and the
+ * response is limited to tracking-safe fields.
  */
 export async function trackOrder(
   _previous: TrackState,
   formData: FormData,
 ): Promise<TrackState> {
-  const code = String(formData.get("code") ?? "").trim().toUpperCase();
-  const phoneInput = String(formData.get("phone") ?? "").trim();
-  const phone = normalizePhone(phoneInput);
-  const fields = { code, phone: phoneInput };
+  const code = String(formData.get("code") ?? "")
+    .replace(/\s+/g, "")
+    .trim()
+    .toUpperCase();
+  const fields = { code };
 
-  if (!code || !phoneInput) {
-    return {
-      error: "Enter the order number and phone number used at checkout.",
-      fields,
-    };
+  if (!code) {
+    return { error: "Enter your order number.", fields };
+  }
+
+  if (code.length > 40) {
+    return { error: LOOKUP_ERROR, fields };
   }
 
   try {
@@ -88,13 +91,9 @@ export async function trackOrder(
 
     await TrackingAttempt.create({ ip_hash: ipHash, created_at: new Date() });
 
-    if (!phone || phone.length < 6 || phone.length > 15 || code.length > 40) {
-      return { error: GENERIC_LOOKUP_ERROR, fields };
-    }
-
     const order = await getOrderByCode(code);
-    if (!order || normalizePhone(order.phone) !== phone) {
-      return { error: GENERIC_LOOKUP_ERROR, fields };
+    if (!order) {
+      return { error: LOOKUP_ERROR, fields };
     }
 
     return {
@@ -102,12 +101,10 @@ export async function trackOrder(
       order: {
         code: order.code,
         status: order.status,
-        total: order.total,
         tracking_id: order.tracking_id ?? null,
         courier: order.courier ?? null,
         created_at: order.created_at,
         updated_at: order.updated_at || order.created_at,
-        public_token: order.public_token ?? null,
       },
     };
   } catch (error) {

@@ -326,6 +326,28 @@ const TrackingAttemptSchema = new Schema(
 );
 TrackingAttemptSchema.index({ created_at: 1 }, { expireAfterSeconds: 900 });
 
+/*
+ * Customer messages submitted from the storefront contact form. This is a
+ * purely additive collection: nothing here writes to products, orders or
+ * settings. The admin can mark a message read, reply via WhatsApp, or delete
+ * the stored copy.
+ */
+const MessageSchema = new Schema(
+  {
+    name: { type: String, required: true },
+    phone: { type: String, required: true },
+    body: { type: String, required: true },
+    order_code: { type: String, default: null },
+    /** `new` until an admin opens it, then `read`. */
+    status: { type: String, default: "new", index: true },
+    created_at: { type: String, required: true },
+    read_at: { type: String, default: null },
+  },
+  { collection: "messages", versionKey: false },
+);
+MessageSchema.index({ created_at: -1 });
+MessageSchema.index({ status: 1, created_at: -1 });
+
 export const Category: Model<any> =
   (models.Category as Model<any>) || model("Category", CategorySchema);
 export const Product: Model<any> =
@@ -356,6 +378,8 @@ export const Review: Model<any> =
 export const TrackingAttempt: Model<any> =
   (models.TrackingAttempt as Model<any>) ||
   model("TrackingAttempt", TrackingAttemptSchema);
+export const Message: Model<any> =
+  (models.Message as Model<any>) || model("Message", MessageSchema);
 
 export const ALL_MODELS = [
   Category,
@@ -372,6 +396,7 @@ export const ALL_MODELS = [
   ManualReceipt,
   Review,
   TrackingAttempt,
+  Message,
 ];
 
 /* ------------------------------- helpers ------------------------------- */

@@ -21,11 +21,36 @@ export type UploadedImage = {
   public_id: string;
   secure_url: string;
   url: string;
+  resource_type?: string;
   format?: string;
   bytes: number;
   width?: number;
   height?: number;
 };
+
+/**
+ * Credentials used by the signed direct-upload flow. The secret stays on the
+ * server (it only signs upload parameters); the browser receives just the
+ * cloud name, API key, timestamp and signature.
+ */
+export function cloudinaryUploadCredentials(): {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+} {
+  const config = cloudinary.config();
+  return {
+    cloudName:
+      String(config.cloud_name ?? "").trim() ||
+      String(process.env.CLOUDINARY_CLOUD_NAME ?? "").trim(),
+    apiKey:
+      String(config.api_key ?? "").trim() ||
+      String(process.env.CLOUDINARY_API_KEY ?? "").trim(),
+    apiSecret:
+      String(config.api_secret ?? "").trim() ||
+      String(process.env.CLOUDINARY_API_SECRET ?? "").trim(),
+  };
+}
 
 export function uploadImage(
   buffer: Buffer,
@@ -52,6 +77,7 @@ export function uploadImage(
           public_id: result.public_id,
           secure_url: result.secure_url,
           url: result.url,
+          resource_type: result.resource_type,
           format: result.format,
           bytes: result.bytes,
           width: result.width,
@@ -63,9 +89,20 @@ export function uploadImage(
   });
 }
 
-/** Best-effort removal of a Cloudinary asset. */
+/**
+ * Cloudinary assets are shared between the local test database and the live
+ * store. Deleting one from a local admin session used to break live product
+ * images, so destruction is opt-in: set `CLOUDINARY_ALLOW_DELETE=true` only in
+ * the environment where deletion is truly intended. Everywhere else the
+ * database update proceeds and the asset is simply kept.
+ */
+export function cloudinaryDeletesEnabled(): boolean {
+  return process.env.CLOUDINARY_ALLOW_DELETE === "true";
+}
+
+/** Best-effort removal of a Cloudinary asset (guarded, see above). */
 export async function destroyImage(publicId: string | null | undefined): Promise<void> {
-  if (!publicId) return;
+  if (!publicId || !cloudinaryDeletesEnabled()) return;
   try {
     await cloudinary.uploader.destroy(publicId);
   } catch {

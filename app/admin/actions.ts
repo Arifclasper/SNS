@@ -36,6 +36,7 @@ import { isAuthed, signIn, signOut } from "@/lib/auth";
 import { deleteOrder, setOrderStatus, updateOrder } from "@/lib/orders";
 import { applyStockDelta, readStock, type StockRef } from "@/lib/stock";
 import { cleanHeroUrl, parseHeroSettings } from "@/lib/hero";
+import { parseHomepageContent } from "@/lib/homepage-content";
 import { httpUrl, normalizePhone } from "@/lib/settings";
 import { normalizeVideoUrl } from "@/lib/video";
 import {
@@ -1543,11 +1544,39 @@ export async function saveHomepageSettings(formData: FormData) {
     headingLines.pop();
   }
   const heading = headingLines.join("\n").slice(0, HOMEPAGE_HEADING_MAX);
+  const welcomeAudioEnabledField = formData.get("welcome_audio_enabled");
   const welcomeAudioEnabled =
-    formData.get("welcome_audio_enabled") === "on" ? "1" : "0";
+    welcomeAudioEnabledField === null
+      ? undefined
+      : welcomeAudioEnabledField === "on"
+        ? "1"
+        : "0";
   const welcomeAudioText = String(formData.get("welcome_audio_text") ?? "")
     .trim()
     .slice(0, 300);
+
+  // Sanitise every owner-editable landing-page value through the shared reader
+  // so the storefront and the admin form always see the same clean shape.
+  // Missing fields fall back to defaults; explicit empty JSON (for example
+  // `[]` or an empty label) is preserved so the owner can hide things.
+  const field = (name: string): string | undefined => {
+    const value = formData.get(name);
+    return value === null ? undefined : String(value);
+  };
+  const content = parseHomepageContent({
+    homepage_kicker: kicker,
+    homepage_heading: heading,
+    homepage_subtitle: subtitle,
+    homepage_cta_primary: field("homepage_cta_primary"),
+    homepage_cta_secondary: field("homepage_cta_secondary"),
+    homepage_highlights: field("homepage_highlights"),
+    homepage_promises: field("homepage_promises"),
+    homepage_sections: field("homepage_sections"),
+    homepage_announcement: field("homepage_announcement"),
+    homepage_audio: field("homepage_audio"),
+    welcome_audio_enabled: welcomeAudioEnabled,
+    welcome_audio_text: welcomeAudioText,
+  });
 
   await Setting.updateOne(
     { _id: "store_logo" },
@@ -1575,8 +1604,43 @@ export async function saveHomepageSettings(formData: FormData) {
     { upsert: true },
   );
   await Setting.updateOne(
+    { _id: "homepage_cta_primary" },
+    { $set: { value: JSON.stringify(content.primary) } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "homepage_cta_secondary" },
+    { $set: { value: JSON.stringify(content.secondary) } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "homepage_highlights" },
+    { $set: { value: JSON.stringify(content.highlights) } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "homepage_promises" },
+    { $set: { value: JSON.stringify(content.promises) } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "homepage_sections" },
+    { $set: { value: JSON.stringify(content.sections) } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "homepage_announcement" },
+    { $set: { value: JSON.stringify(content.announcement) } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "homepage_audio" },
+    { $set: { value: JSON.stringify(content.audio) } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
     { _id: "welcome_audio_enabled" },
-    { $set: { value: welcomeAudioEnabled } },
+    { $set: { value: content.audio.mode === "off" ? "0" : "1" } },
     { upsert: true },
   );
   await Setting.updateOne(
@@ -1601,6 +1665,7 @@ export async function saveHomepageSettings(formData: FormData) {
   );
 
   revalidatePath("/", "layout");
+  revalidatePath("/");
   revalidatePath("/admin/homepage");
   redirect("/admin/homepage?saved=1");
 }

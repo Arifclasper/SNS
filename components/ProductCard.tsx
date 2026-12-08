@@ -11,7 +11,11 @@ export function ProductCard({ product }: { product: ProductWithCategory }) {
     <Link href={`/product/${product.slug}`} className="group block">
       <div className="relative aspect-square overflow-hidden rounded-[16px] border border-line bg-raised shadow-[0_22px_45px_-38px_rgba(92,58,74,0.55)]">
         <div className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.04]">
-          <ProductArt name={product.name} image={product.image} />
+          <ProductArt
+            name={product.name}
+            image={product.image}
+            sizes="(min-width:1280px) 22vw, (min-width:768px) 30vw, 50vw"
+          />
         </div>
 
         {off !== null && (

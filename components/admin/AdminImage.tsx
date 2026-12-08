@@ -1,18 +1,22 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { SmartImage } from "@/components/SmartImage";
 
 export function AdminImage({
   src,
   fallbackSrc,
   alt,
   className,
+  sizes = "64px",
   fallback,
 }: {
   src?: string | null;
   fallbackSrc?: string | null;
   alt: string;
   className?: string;
+  /** Browser `sizes` hint for the image slot (defaults to the largest admin avatar). */
+  sizes?: string;
   fallback: ReactNode;
 }) {
   const primary = src?.trim() || "";
@@ -31,11 +35,16 @@ export function AdminImage({
   if (!current) return <>{fallback}</>;
 
   return (
-    <img
-      src={current}
-      alt={alt}
-      className={className}
-      onError={() => setStage((value) => value + 1)}
-    />
+    // `display: contents` keeps the wrapper out of layout; React's synthetic
+    // error event still bubbles from the nested image to advance the fallback.
+    <span className="contents" onError={() => setStage((value) => value + 1)}>
+      <SmartImage
+        src={current}
+        alt={alt}
+        className={className}
+        widths={[32, 64, 96, 128, 192]}
+        sizes={sizes}
+      />
+    </span>
   );
 }

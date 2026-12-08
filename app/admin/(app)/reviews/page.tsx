@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { ReviewForm } from "@/components/admin/ReviewForm";
 import { ConfirmButton } from "@/components/admin/ConfirmButton";
+import { SmartImage } from "@/components/SmartImage";
 import { Stars } from "@/components/Stars";
 import { listReviews } from "@/lib/queries";
 import { deleteReview, moveReview, toggleReview } from "@/app/admin/actions";
@@ -72,11 +73,13 @@ export default async function ReviewsPage({
                 <li key={review.id} className="flex flex-wrap gap-3 px-4 py-4 sm:flex-nowrap">
                   <div className="h-11 w-11 shrink-0 overflow-hidden rounded-full border border-line bg-brand-soft">
                     {review.image ? (
-                      <img
+                      <SmartImage
                         src={review.image}
                         alt=""
+                        decorative
+                        widths={[44, 88, 176]}
+                        sizes="44px"
                         className="h-full w-full object-cover"
-                        loading="lazy"
                       />
                     ) : (
                       <span className="flex h-full w-full items-center justify-center text-[12px] font-semibold text-brand">
@@ -103,11 +106,13 @@ export default async function ReviewsPage({
                             key={photo}
                             className="h-9 w-9 overflow-hidden rounded-[6px] border border-line bg-raised"
                           >
-                            <img
+                            <SmartImage
                               src={photo}
                               alt=""
+                              decorative
+                              widths={[36, 72, 144]}
+                              sizes="36px"
                               className="h-full w-full object-cover"
-                              loading="lazy"
                             />
                           </span>
                         ))}

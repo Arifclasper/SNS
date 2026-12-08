@@ -99,11 +99,42 @@ export const MAX_UPLOAD_BYTES = positiveInt(
 export const MAX_UPLOAD_MB = Math.max(1, Math.round(MAX_UPLOAD_BYTES / (1024 * 1024)));
 export const UPLOAD_ACCEPT = text(
   process.env.NEXT_PUBLIC_UPLOAD_ACCEPT,
-  "image/jpeg,image/png,image/webp,image/gif,image/avif",
+  "image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif",
 );
 export const UPLOAD_ALLOWED_MIME_TYPES = csv(
   process.env.UPLOAD_ALLOWED_MIME_TYPES,
-  "image/jpeg,image/png,image/webp,image/gif,image/avif",
+  "image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif",
+);
+
+/**
+ * Phone photos and short music tracks are uploaded directly from the browser
+ * to Cloudinary, so Vercel's ~4.5 MB function request limit does not apply.
+ * `MAX_UPLOAD_BYTES` still governs the legacy server-side fallback.
+ */
+export const DIRECT_IMAGE_MAX_BYTES = positiveInt(
+  process.env.NEXT_PUBLIC_DIRECT_IMAGE_MAX_BYTES,
+  10 * 1024 * 1024,
+);
+export const DIRECT_IMAGE_MAX_MB = Math.max(
+  1,
+  Math.round(DIRECT_IMAGE_MAX_BYTES / (1024 * 1024)),
+);
+
+export const AUDIO_ACCEPT = text(
+  process.env.NEXT_PUBLIC_AUDIO_ACCEPT,
+  "audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/wav,audio/webm",
+);
+export const AUDIO_ALLOWED_MIME_TYPES = csv(
+  process.env.AUDIO_ALLOWED_MIME_TYPES,
+  "audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/wav,audio/webm",
+);
+export const MAX_AUDIO_UPLOAD_BYTES = positiveInt(
+  process.env.NEXT_PUBLIC_MAX_AUDIO_UPLOAD_BYTES,
+  20 * 1024 * 1024,
+);
+export const MAX_AUDIO_UPLOAD_MB = Math.max(
+  1,
+  Math.round(MAX_AUDIO_UPLOAD_BYTES / (1024 * 1024)),
 );
 
 /* ---------------------------------- store --------------------------------- */

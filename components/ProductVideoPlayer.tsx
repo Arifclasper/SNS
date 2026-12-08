@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import type { VideoSource } from "@/lib/video";
+import { SmartImage } from "./SmartImage";
 import { VideoEmbed } from "./VideoEmbed";
 
 /**
@@ -630,10 +631,11 @@ export function ProductVideoPlayer({
       {!started ? (
         <>
           {poster ? (
-            <img
+            <SmartImage
               src={poster}
               alt=""
-              aria-hidden="true"
+              decorative
+              sizes="(min-width:1024px) 45vw, 100vw"
               className="h-full w-full object-cover"
             />
           ) : (

@@ -52,10 +52,33 @@ function uri(): string {
   );
 }
 
+/**
+ * Development safety net: the live store database is called `SNS_Collection`
+ * and the local test copy is `SNS_Collection_local`. Refuse to connect to the
+ * live database from `next dev` unless the operator explicitly opts in. This
+ * stops a copied `.env.local` or a stray command from writing owner-entered
+ * data while we develop.
+ */
+function assertSafeDatabase(): void {
+  if (
+    process.env.NODE_ENV !== "production" &&
+    MONGODB_DB_NAME === "SNS_Collection" &&
+    process.env.ALLOW_LIVE_DB_IN_DEV !== "true"
+  ) {
+    throw new Error(
+      "Refusing to use the live database (SNS_Collection) in development. " +
+        'Set MONGODB_DB="SNS_Collection_local" in .env.local, or set ' +
+        "ALLOW_LIVE_DB_IN_DEV=true if you really mean to work on live data.",
+    );
+  }
+}
+
 /** Opens (or reuses) the shared Mongoose connection. */
 export async function connectDb(): Promise<typeof mongoose> {
   const state = cache();
   if (state.conn) return state.conn;
+
+  assertSafeDatabase();
 
   if (!state.promise) {
     state.promise = mongoose.connect(uri(), {

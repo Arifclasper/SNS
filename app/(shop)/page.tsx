@@ -4,7 +4,9 @@ import { HeroWatermark } from "@/components/HeroWatermark";
 import { ProductCard } from "@/components/ProductCard";
 import { ReviewCarousel } from "@/components/ReviewCarousel";
 import { ReviewGallery } from "@/components/ReviewGallery";
+import { SmartImage } from "@/components/SmartImage";
 import { parseHeroSettings, resolveHero } from "@/lib/hero";
+import { parseHomepageContent } from "@/lib/homepage-content";
 import {
   getCategoryTree,
   getNewArrivals,
@@ -14,7 +16,6 @@ import {
 } from "@/lib/queries";
 import { gradientFor } from "@/lib/utils";
 import { NEW_ARRIVALS_LIMIT } from "@/lib/config";
-import { homepageCopy } from "@/lib/settings";
 
 export const revalidate = 300;
 
@@ -27,8 +28,15 @@ export default async function HomePage() {
   ]);
 
   const hero = parseHeroSettings(settings);
-  const copy = homepageCopy(settings);
+  const content = parseHomepageContent(settings);
   const watermark = settings.homepage_watermark?.trim() ?? "";
+  const highlights = content.highlights.filter(
+    (item) => item.enabled && (item.label || item.value),
+  );
+  const promises = content.promises.filter((item) => item.enabled);
+  const categoriesSection = content.sections.categories;
+  const arrivalsSection = content.sections.arrivals;
+  const reviewsSection = content.sections.reviews;
   const heroIds = [
     ...(hero.upcoming.productId ? [hero.upcoming.productId] : []),
     ...hero.carousel
@@ -61,52 +69,61 @@ export default async function HomePage() {
         {watermark && <HeroWatermark image={watermark} />}
         <div className="relative mx-auto grid max-w-[1280px] items-center gap-12 px-5 py-16 lg:grid-cols-2 lg:py-24">
           <div>
-            {copy.kicker && (
+            {content.kicker && (
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand">
-                {copy.kicker}
+                {content.kicker}
               </p>
             )}
-            {copy.heading && (
+            {content.heading && (
               <h1
                 className={`${
-                  copy.kicker ? "mt-5 " : ""
+                  content.kicker ? "mt-5 " : ""
                 }whitespace-pre-line font-display text-[52px] font-semibold leading-[0.98] tracking-[-0.03em] text-ink sm:text-[64px]`}
               >
-                {copy.heading}
+                {content.heading}
               </h1>
             )}
-            {copy.subtitle && (
+            {content.subtitle && (
               <p
                 className={`${
-                  copy.heading ? "mt-6" : copy.kicker ? "mt-5" : ""
+                  content.heading ? "mt-6" : content.kicker ? "mt-5" : ""
                 } max-w-[42ch] text-[15px] leading-relaxed text-ink-soft`}
               >
-                {copy.subtitle}
+                {content.subtitle}
               </p>
             )}
-            <div className="mt-9 flex flex-wrap gap-3">
-              <Link href="/products" className="btn btn-primary btn-lg">
-                Shop the collection
-              </Link>
-              <Link href="/products" className="btn btn-secondary btn-lg">
-                See new arrivals
-              </Link>
-            </div>
+            {(content.primary.enabled && content.primary.label) ||
+            (content.secondary.enabled && content.secondary.label) ? (
+              <div className="mt-9 flex flex-wrap gap-3">
+                {content.primary.enabled && content.primary.label && (
+                  <Link href={content.primary.href} className="btn btn-primary btn-lg">
+                    {content.primary.label}
+                  </Link>
+                )}
+                {content.secondary.enabled && content.secondary.label && (
+                  <Link href={content.secondary.href} className="btn btn-secondary btn-lg">
+                    {content.secondary.label}
+                  </Link>
+                )}
+              </div>
+            ) : null}
 
-            <dl className="mt-12 flex flex-wrap gap-x-10 gap-y-4 border-t border-line pt-6">
-              <div>
-                <dt className="text-[11px] uppercase tracking-[0.12em] text-muted">Delivery</dt>
-                <dd className="mt-0.5 text-[13px] text-ink-soft">2–4 days nationwide</dd>
-              </div>
-              <div>
-                <dt className="text-[11px] uppercase tracking-[0.12em] text-muted">Payment</dt>
-                <dd className="mt-0.5 text-[13px] text-ink-soft">Cash on delivery</dd>
-              </div>
-              <div>
-                <dt className="text-[11px] uppercase tracking-[0.12em] text-muted">Exchange</dt>
-                <dd className="mt-0.5 text-[13px] text-ink-soft">7 days, no questions</dd>
-              </div>
-            </dl>
+            {highlights.length > 0 && (
+              <dl className="mt-12 flex flex-wrap gap-x-10 gap-y-4 border-t border-line pt-6">
+                {highlights.map((item, index) => (
+                  <div key={`${item.label}-${index}`}>
+                    {item.label && (
+                      <dt className="text-[11px] uppercase tracking-[0.12em] text-muted">
+                        {item.label}
+                      </dt>
+                    )}
+                    {item.value && (
+                      <dd className="mt-0.5 text-[13px] text-ink-soft">{item.value}</dd>
+                    )}
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
 
           <HeroCollage
@@ -121,16 +138,22 @@ export default async function HomePage() {
       <section className="mx-auto max-w-[1280px] px-5 py-16">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">
-              Browse
-            </p>
-            <h2 className="mt-2 font-display text-[32px] font-semibold text-ink">
-              Three ways in
-            </h2>
+            {categoriesSection.eyebrow && (
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">
+                {categoriesSection.eyebrow}
+              </p>
+            )}
+            {categoriesSection.heading && (
+              <h2 className="mt-2 font-display text-[32px] font-semibold text-ink">
+                {categoriesSection.heading}
+              </h2>
+            )}
           </div>
-          <Link href="/products" className="text-[13px] text-muted link-underline hover:text-brand">
-            See everything
-          </Link>
+          {categoriesSection.linkLabel && (
+            <Link href="/products" className="text-[13px] text-muted link-underline hover:text-brand">
+              {categoriesSection.linkLabel}
+            </Link>
+          )}
         </div>
 
         <div className="mt-8 grid gap-5 sm:grid-cols-3">
@@ -145,10 +168,11 @@ export default async function HomePage() {
               >
                 {cat.image ? (
                   <>
-                    <img
+                    <SmartImage
                       src={cat.image}
                       alt=""
-                      aria-hidden="true"
+                      decorative
+                      sizes="(min-width:768px) 33vw, 100vw"
                       loading="lazy"
                       className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                     />
@@ -177,16 +201,22 @@ export default async function HomePage() {
         <div className="mx-auto max-w-[1280px] px-5 py-16">
           <div className="flex items-end justify-between gap-4">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">
-                Just added
-              </p>
-              <h2 className="mt-2 font-display text-[32px] font-semibold text-ink">
-                New arrivals
-              </h2>
+              {arrivalsSection.eyebrow && (
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">
+                  {arrivalsSection.eyebrow}
+                </p>
+              )}
+              {arrivalsSection.heading && (
+                <h2 className="mt-2 font-display text-[32px] font-semibold text-ink">
+                  {arrivalsSection.heading}
+                </h2>
+              )}
             </div>
-            <Link href="/products" className="text-[13px] text-muted link-underline hover:text-brand">
-              View all
-            </Link>
+            {arrivalsSection.linkLabel && (
+              <Link href="/products" className="text-[13px] text-muted link-underline hover:text-brand">
+                {arrivalsSection.linkLabel}
+              </Link>
+            )}
           </div>
 
           <div className="mt-8 grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-3 xl:grid-cols-4">
@@ -198,43 +228,42 @@ export default async function HomePage() {
       </section>
 
       {/* Promise */}
-      <section className="mx-auto max-w-[1280px] px-5 py-16">
-        <div className="grid gap-8 sm:grid-cols-3">
-          {[
-            {
-              title: "Order, then we call",
-              body: "Place the order online and we ring you to confirm the address and timing before anything ships.",
-            },
-            {
-              title: "Pay when it arrives",
-              body: "Cash on delivery everywhere in Bangladesh. No card details, no accounts, no fuss.",
-            },
-            {
-              title: "Seven-day exchange",
-              body: "If it is not right, send it back within a week. We will swap it or refund you.",
-            },
-          ].map((item) => (
-            <div key={item.title} className="border-t-2 border-brand pt-5">
-              <h3 className="text-[15px] font-semibold text-ink">{item.title}</h3>
-              <p className="mt-2 text-[13px] leading-relaxed text-muted">{item.body}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      {promises.length > 0 && (
+        <section className="mx-auto max-w-[1280px] px-5 py-16">
+          <div className="grid gap-8 sm:grid-cols-3">
+            {promises.map((item, index) => (
+              <div key={`${item.title}-${index}`} className="border-t-2 border-brand pt-5">
+                {item.title && (
+                  <h3 className="text-[15px] font-semibold text-ink">{item.title}</h3>
+                )}
+                {item.body && (
+                  <p className="mt-2 text-[13px] leading-relaxed text-muted">{item.body}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {reviews.length > 0 && (
         <section className="border-t border-line bg-raised">
           <div className="mx-auto max-w-[1280px] px-5 py-16">
             <div className="mx-auto max-w-[620px] text-center">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">
-                Reviews
-              </p>
-              <h2 className="mt-2 font-display text-[32px] font-semibold text-ink">
-                Loved by customers
-              </h2>
-              <p className="mt-2 text-[13px] leading-relaxed text-muted">
-                Little moments, happy feet and a few kind words from our customers.
-              </p>
+              {reviewsSection.eyebrow && (
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">
+                  {reviewsSection.eyebrow}
+                </p>
+              )}
+              {reviewsSection.heading && (
+                <h2 className="mt-2 font-display text-[32px] font-semibold text-ink">
+                  {reviewsSection.heading}
+                </h2>
+              )}
+              {reviewsSection.subtitle && (
+                <p className="mt-2 text-[13px] leading-relaxed text-muted">
+                  {reviewsSection.subtitle}
+                </p>
+              )}
             </div>
 
             <div className="mt-8">

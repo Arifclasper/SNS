@@ -60,7 +60,13 @@ deployment project settings.
 | `CLOUDINARY_API_KEY` | Yes | Cloudinary API key. |
 | `CLOUDINARY_API_SECRET` | Yes | Cloudinary API secret. |
 | `CLOUDINARY_URL` | Alternative | A single `cloudinary://<api_key>:<api_secret>@<cloud_name>` URL instead of the three keys above. |
-| `CLOUDINARY_FOLDER` | No | Folder for uploaded images inside Cloudinary. Defaults to `sns-shoes`. |
+| `CLOUDINARY_FOLDER` | No | Folder for uploaded images inside Cloudinary. Defaults to `sns-shoes`. Use `sns-shoes-local` locally. |
+| `CLOUDINARY_ALLOW_DELETE` | No | Set to `true` to let admin edits/replacements delete the Cloudinary asset. Off by default so local work cannot break live images. |
+| `ALLOW_LIVE_DB_IN_DEV` | No | Set to `true` to let `next dev` connect to `SNS_Collection`. Refused by default. |
+| `NEXT_PUBLIC_DIRECT_IMAGE_MAX_BYTES` | No | Large-image limit for direct-to-Cloudinary phone uploads. Defaults to 10485760 (10 MB). |
+| `NEXT_PUBLIC_AUDIO_ACCEPT` | No | Comma-separated audio types for the music picker. |
+| `AUDIO_ALLOWED_MIME_TYPES` | No | Comma-separated audio types accepted by the upload signature route. |
+| `NEXT_PUBLIC_MAX_AUDIO_UPLOAD_BYTES` | No | Music upload limit. Defaults to 20971520 (20 MB). |
 | `SEED_DEMO_DATA` | No | Set to `false` to start with an empty database instead of the demo catalogue. |
 | `STORE_TIME_ZONE` | No | IANA timezone for order-number days and displayed dates. Defaults to `Asia/Dhaka`. |
 | `NEXT_PUBLIC_STORE_NAME` | No | Store name used in metadata, header, footer and receipts. |
@@ -107,12 +113,16 @@ These collections are created automatically as needed:
 - `categories`
 - `products`
 - `product_colors`
+- `product_variants`
 - `stock_moves`
 - `orders`
 - `order_items`
 - `counters`
 - `settings`
 - `media`
+- `reviews`
+- `messages` (storefront contact messages; admin can delete them)
+- `tracking_attempts` (hashed tracking rate-limit rows, auto-expire)
 
 Uploaded product, colour and hero images are stored in Cloudinary. MongoDB keeps
 their URLs and Cloudinary `public_id` values (the `media` collection is the
@@ -142,6 +152,15 @@ server:
 
 ```bash
 MONGODB_DB="SNS_Collection_local"
+```
+
+As a safety net, `lib/mongoose.ts` refuses to connect to `SNS_Collection` from
+`next dev` unless `ALLOW_LIVE_DB_IN_DEV=true` is also set. Do not set that flag
+unless you genuinely intend to edit live data. For the same reason, use a
+separate Cloudinary folder locally:
+
+```bash
+CLOUDINARY_FOLDER="sns-shoes-local"
 ```
 
 ```bash
@@ -220,11 +239,12 @@ npm run img:import -- --from data/images-incoming --apply --live SNS_Collection
 Only run that when the owner wants the broken images fixed on
 https://snscollection.vercel.app.
 
-> **Warning:** Cloudinary deletion is not reference-counted. `app/admin/actions.ts`
-> purges the asset behind an image whenever a product, colour, category or review
-> that uses it is edited or deleted. Local and production share the same
-> Cloudinary account, so deleting an image from a local admin session can break
-> the live storefront. Do not use the delete buttons locally as housekeeping.
+> **Warning:** Cloudinary deletion is not reference-counted, and local and
+> production share the same Cloudinary account. Cloudinary deletion is now
+> **off by default**: assets are only destroyed when
+> `CLOUDINARY_ALLOW_DELETE=true` is set. The database record is still updated or
+> removed, but the underlying asset is kept, so a local edit can never break the
+> live storefront. Only enable deletion in a dedicated environment.
 
 ## Seeding
 
@@ -338,6 +358,11 @@ Production: **https://snscollection.vercel.app** (Vercel project `sns.collection
 - bKash booking-money note in the cart, checkout, confirmation page and receipt,
   using the number saved in Settings
 - Facebook, Instagram and WhatsApp links in the header, footer and mobile menu
+- Pink **Track order** button in the header, plus order tracking by order number
+- Contact form with an admin message inbox (mark read, reply via WhatsApp, delete)
+- Owner-editable landing page text, buttons, info rows, promise cards, section
+  headings and top announcement bar
+- Optional spoken welcome or uploaded background music
 - Responsive 2-up mobile grid, 4-up desktop grid, stock status on every product
 
 **Owner console**
@@ -357,6 +382,10 @@ Production: **https://snscollection.vercel.app** (Vercel project `sns.collection
   stock (and restores it when the entry is deleted)
 - Settings: delivery fee, free-delivery threshold, company phone and address,
   booking money amount, bKash and WhatsApp numbers, Facebook and Instagram links
+- Homepage: full landing-page copy, hero boxes, logo, watermark, announcement
+  bar, info rows, promise cards, section headings and audio/music
+- Messages: unread count, filter/search, mark read, one-tap WhatsApp reply and
+  delete
 
 Changing stock anywhere writes a `stock_moves` document, so the on-hand number
 and the history always agree. Cancelling an order reverses its stock
@@ -384,20 +413,71 @@ use that token, never the sequential code, so order details cannot be enumerated
 Run `node scripts/backfill-order-tokens.mjs` once if the database contains
 orders created before this change; new orders get a token automatically.
 
-## Homepage hero
+## Homepage content
 
-The three boxes at the top right of the landing page are owner-controlled from
-**Admin → Settings → Homepage hero**:
+**Admin → Homepage** controls the whole customer landing page, not just the
+pictures:
 
-- **Large offer box** — image URL, badge, title and link, for a campaign or drop.
-- **Upcoming product** — pick a catalogue product (image/title/link stay in sync)
-  or a custom teaser image.
-- **Product carousel** — an ordered list of catalogue products or custom slides.
-  Visitors flip through them with the arrows and dots on the storefront.
+- Welcome text: kicker, big heading and sentence.
+- Both hero buttons: text, link and an on/off switch.
+- The three info rows (Delivery / Payment / Exchange): label, value and on/off.
+- The three promise cards: title, body and on/off.
+- Section headings and links: the categories heading (hidden by default),
+  "New arrivals" and the reviews block.
+- The site-wide top announcement bar: master on/off plus free-typed items.
+  `{currency}`, `{dhaka_fee}` and `{outside_fee}` tokens stay in sync with
+  Settings → Delivery; a "Fill from current delivery fees" button writes plain
+  values when the owner prefers full manual control.
+- Logo, background watermark, the three hero boxes and the slider.
+- Audio: off, spoken welcome (browser voice) or an uploaded music track with
+  volume and loop.
 
-Stored as JSON in the `settings` collection (`hero_offer`, `hero_upcoming`,
-`hero_carousel`). Any empty slot falls back to the newest products, so the hero
-never renders blank. Images uploaded here are hosted on Cloudinary.
+New values are stored as additional `settings` keys (`homepage_*`). A missing
+key falls back to the built-in copy, so older databases keep working and no
+existing value is overwritten by deploying the code.
+
+The three hero boxes remain owner-controlled: a large offer, an upcoming
+product (catalogue product or custom teaser) and an ordered product/slide
+carousel. Any empty slot falls back to the newest products, so the hero never
+renders blank.
+
+## Phone photo and music uploads
+
+Phone photos up to **10 MB** are uploaded directly from the browser to
+Cloudinary using a short-lived signature, so Vercel's request-size limit no
+longer rejects them. HEIC/HEIF photos from iPhones are accepted and delivered
+as modern browser formats. Large photos are downscaled in the browser when the
+device supports it, with a safer fallback for Safari and in-app browsers.
+
+Music tracks (MP3, M4A, OGG, WAV, WebM) up to **20 MB** use the same direct
+upload. The admin preview and storefront player are in Homepage settings.
+Browsers do not allow sound before the first tap/click; the track starts after
+the visitor interacts and can be muted with the corner button.
+
+## Customer messages
+
+**Contact** in the storefront header/footer opens a message form (name, phone,
+message and optional order number). Messages are stored in the `messages`
+collection and appear in **Admin → Messages**, where the owner can:
+
+- see the unread count and filter/search messages,
+- switch the contact form **On / Paused** (the page still shows WhatsApp and phone),
+- mark them read,
+- reply with a one-tap WhatsApp link,
+- delete the stored message.
+
+Deleting removes only the website copy; it never deletes anything from the
+customer's or shop's WhatsApp app. There is no SMS gateway or WhatsApp API
+dependency.
+
+## Order tracking
+
+Customers track an order with the **order number only** — no phone number.
+Because order codes are sequential, the public result is deliberately limited:
+status timeline, courier, courier tracking number and dates. It never shows the
+customer's name, phone, address, items, total or private order token. A per-IP
+rate limit slows down guess attempts. The private `/order/<token>` link from the
+confirmation page still shows full details.
 
 ## Design tokens
 

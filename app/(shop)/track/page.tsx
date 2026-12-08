@@ -14,7 +14,7 @@ export default function TrackPage() {
           Track your order
         </h1>
         <p className="mx-auto mt-3 max-w-[48ch] text-[14px] leading-relaxed text-muted">
-          Enter your order number and the phone number used at checkout to see the
+          Enter the order number from your receipt or confirmation page to see the
           latest status.
         </p>
       </div>
@@ -24,8 +24,9 @@ export default function TrackPage() {
       </div>
 
       <p className="mx-auto mt-8 max-w-[52ch] text-center text-[11px] leading-relaxed text-muted">
-        For your privacy, the lookup only shows your order status and delivery
-        progress. Full details stay on your private order page.
+        For your privacy, tracking shows only the order status and delivery progress —
+        not your name, phone number, address or items. Full details stay on your
+        private order page.
       </p>
     </div>
   );

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { saveHomepageSettings } from "@/app/admin/actions";
+import { AudioPicker } from "@/components/admin/AudioPicker";
 import { ImagePicker } from "@/components/admin/ImagePicker";
 import { ProductArt } from "@/components/ProductArt";
 import {
@@ -11,10 +12,34 @@ import {
   STORE_LOGO,
   WELCOME_AUDIO_TEXT,
 } from "@/lib/config";
+import {
+  HOMEPAGE_ANNOUNCEMENT_MAX,
+  HOMEPAGE_ARRAY_MAX,
+  HOMEPAGE_CTA_LABEL_MAX,
+  HOMEPAGE_HIGHLIGHT_LABEL_MAX,
+  HOMEPAGE_HIGHLIGHT_VALUE_MAX,
+  HOMEPAGE_PROMISE_BODY_MAX,
+  HOMEPAGE_PROMISE_TITLE_MAX,
+  HOMEPAGE_SECTION_TEXT_MAX,
+  type AnnouncementItem,
+  type HomepageAudioMode,
+  type HomepageContent,
+  type HomepageCta,
+  type HomepageHighlight,
+  type HomepagePromise,
+  type HomepageReviewSection,
+  type HomepageSectionCopy,
+} from "@/lib/homepage-content";
 import { resolveWatermarkMedia } from "@/lib/watermark";
 import type { HeroContent, HeroOffer, HeroSlide } from "@/lib/types";
 
 type ProductOption = { id: string; name: string; image: string | null; slug: string };
+
+type SectionsState = {
+  categories: HomepageSectionCopy;
+  arrivals: HomepageSectionCopy;
+  reviews: HomepageReviewSection;
+};
 
 function slideFromProduct(product: ProductOption): HeroSlide {
   return {
@@ -25,6 +50,14 @@ function slideFromProduct(product: ProductOption): HeroSlide {
   };
 }
 
+function moveItem<T>(items: T[], index: number, direction: -1 | 1): T[] {
+  const target = index + direction;
+  if (target < 0 || target >= items.length) return items;
+  const next = [...items];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
 function Field({
   id,
   label,
@@ -32,6 +65,7 @@ function Field({
   onChange,
   placeholder,
   hint,
+  maxLength,
 }: {
   id: string;
   label: string;
@@ -39,6 +73,7 @@ function Field({
   onChange: (value: string) => void;
   placeholder?: string;
   hint?: string;
+  maxLength?: number;
 }) {
   return (
     <div>
@@ -51,8 +86,199 @@ function Field({
         onChange={(event) => onChange(event.target.value)}
         className="input text-[13px]"
         placeholder={placeholder}
+        maxLength={maxLength}
       />
       {hint && <p className="mt-1 text-[11px] leading-relaxed text-muted">{hint}</p>}
+    </div>
+  );
+}
+
+function Checkbox({
+  id,
+  label,
+  checked,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label htmlFor={id} className="flex items-center gap-2 text-[13px] text-ink">
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="h-4 w-4 accent-brand"
+      />
+      {label}
+    </label>
+  );
+}
+
+function RowControls({
+  index,
+  length,
+  label,
+  onMove,
+  onRemove,
+}: {
+  index: number;
+  length: number;
+  label: string;
+  onMove: (direction: -1 | 1) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-0.5">
+      <button
+        type="button"
+        onClick={() => onMove(-1)}
+        disabled={index === 0}
+        className="btn btn-ghost btn-sm h-7 px-2"
+        aria-label={`Move ${label} ${index + 1} up`}
+      >
+        ↑
+      </button>
+      <button
+        type="button"
+        onClick={() => onMove(1)}
+        disabled={index === length - 1}
+        className="btn btn-ghost btn-sm h-7 px-2"
+        aria-label={`Move ${label} ${index + 1} down`}
+      >
+        ↓
+      </button>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="btn btn-ghost btn-sm h-7 px-2 text-danger"
+        aria-label={`Remove ${label} ${index + 1}`}
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
+function CtaFields({
+  idPrefix,
+  title,
+  value,
+  onChange,
+}: {
+  idPrefix: string;
+  title: string;
+  value: HomepageCta;
+  onChange: (patch: Partial<HomepageCta>) => void;
+}) {
+  return (
+    <div className="rounded-[6px] border border-line p-3">
+      <h4 className="text-[12px] font-semibold text-ink">{title}</h4>
+      <div className="mt-2 space-y-2">
+        <Field
+          id={`${idPrefix}-label`}
+          label="Label"
+          value={value.label}
+          onChange={(label) => onChange({ label })}
+          placeholder="Shop the collection"
+          maxLength={HOMEPAGE_CTA_LABEL_MAX}
+        />
+        <Field
+          id={`${idPrefix}-href`}
+          label="Link"
+          value={value.href}
+          onChange={(href) => onChange({ href })}
+          placeholder="/products or https://…"
+        />
+        <Checkbox
+          id={`${idPrefix}-enabled`}
+          label="Show this button"
+          checked={value.enabled}
+          onChange={(enabled) => onChange({ enabled })}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SectionGroup({
+  idPrefix,
+  title,
+  eyebrow,
+  heading,
+  third,
+  thirdLabel,
+  thirdPlaceholder,
+  thirdMultiline = false,
+  onChange,
+}: {
+  idPrefix: string;
+  title: string;
+  eyebrow: string;
+  heading: string;
+  third: string;
+  thirdLabel: string;
+  thirdPlaceholder?: string;
+  thirdMultiline?: boolean;
+  onChange: (field: "eyebrow" | "heading" | "third", value: string) => void;
+}) {
+  return (
+    <div className="rounded-[6px] border border-line p-3">
+      <h4 className="text-[12px] font-semibold text-ink">{title}</h4>
+      <div className="mt-2 space-y-2">
+        <Field
+          id={`${idPrefix}-eyebrow`}
+          label="Eyebrow"
+          value={eyebrow}
+          onChange={(value) => onChange("eyebrow", value)}
+          placeholder="Browse"
+          maxLength={HOMEPAGE_SECTION_TEXT_MAX}
+          hint="Small line above the heading. Leave blank to hide."
+        />
+        <Field
+          id={`${idPrefix}-heading`}
+          label="Heading"
+          value={heading}
+          onChange={(value) => onChange("heading", value)}
+          placeholder="Optional heading, e.g. Shop by category"
+          maxLength={HOMEPAGE_SECTION_TEXT_MAX}
+          hint="Leave blank to hide."
+        />
+        {thirdMultiline ? (
+          <div>
+            <label htmlFor={`${idPrefix}-third`} className="label">
+              {thirdLabel}
+            </label>
+            <textarea
+              id={`${idPrefix}-third`}
+              rows={2}
+              value={third}
+              onChange={(event) => onChange("third", event.target.value)}
+              maxLength={
+                thirdMultiline ? HOMEPAGE_PROMISE_BODY_MAX : HOMEPAGE_SECTION_TEXT_MAX
+              }
+              className="input text-[13px]"
+              placeholder={thirdPlaceholder}
+            />
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Leave blank to hide.
+            </p>
+          </div>
+        ) : (
+          <Field
+            id={`${idPrefix}-third`}
+            label={thirdLabel}
+            value={third}
+            onChange={(value) => onChange("third", value)}
+            placeholder={thirdPlaceholder}
+            maxLength={HOMEPAGE_SECTION_TEXT_MAX}
+            hint="Leave blank to hide."
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -62,16 +288,20 @@ export function HomepageSettingsForm({
   products,
   logo: initialLogo,
   watermark: initialWatermark,
-  copy,
-  welcomeAudioEnabled,
+  content,
+  feesDhaka,
+  feesOutside,
+  currencySymbol,
   welcomeAudioText,
 }: {
   hero: HeroContent;
   products: ProductOption[];
   logo: string;
   watermark: string;
-  copy: { kicker: string; heading: string; subtitle: string };
-  welcomeAudioEnabled: boolean;
+  content: HomepageContent;
+  feesDhaka: number;
+  feesOutside: number;
+  currencySymbol: string;
   welcomeAudioText: string;
 }) {
   const [offer, setOffer] = useState<HeroOffer>(hero.offer);
@@ -81,11 +311,51 @@ export function HomepageSettingsForm({
   const [watermark, setWatermark] = useState(initialWatermark);
   const [pick, setPick] = useState("");
   const [speechSupported, setSpeechSupported] = useState(false);
-  const welcomeTextRef = useRef<HTMLInputElement>(null);
+
+  const [primary, setPrimary] = useState<HomepageCta>(content.primary);
+  const [secondary, setSecondary] = useState<HomepageCta>(content.secondary);
+  const [highlights, setHighlights] = useState<HomepageHighlight[]>(content.highlights);
+  const [promises, setPromises] = useState<HomepagePromise[]>(content.promises);
+  const [sections, setSections] = useState<SectionsState>(() => ({
+    categories: content.sections.categories,
+    arrivals: content.sections.arrivals,
+    reviews: content.sections.reviews,
+  }));
+  const [announcementEnabled, setAnnouncementEnabled] = useState(
+    content.announcement.enabled,
+  );
+  const [announcementItems, setAnnouncementItems] = useState<AnnouncementItem[]>(
+    content.announcement.items,
+  );
+  const [audioMode, setAudioMode] = useState<HomepageAudioMode>(content.audio.mode);
+  const [musicUrl, setMusicUrl] = useState(content.audio.musicUrl);
+  const [volume, setVolume] = useState(content.audio.volume);
+  const [loop, setLoop] = useState(content.audio.loop);
+  const [welcomeText, setWelcomeText] = useState(welcomeAudioText);
 
   const watermarkMedia = resolveWatermarkMedia(watermark);
 
   const picked = products.find((product) => product.id === pick) ?? null;
+
+  const sectionsJson = JSON.stringify({
+    categories: sections.categories,
+    arrivals: sections.arrivals,
+    reviews: {
+      eyebrow: sections.reviews.eyebrow,
+      heading: sections.reviews.heading,
+      subtitle: sections.reviews.subtitle,
+    },
+  });
+  const announcementJson = JSON.stringify({
+    enabled: announcementEnabled,
+    items: announcementItems,
+  });
+  const audioJson = JSON.stringify({
+    mode: audioMode,
+    musicUrl,
+    volume,
+    loop,
+  });
 
   useEffect(() => {
     setSpeechSupported(
@@ -97,7 +367,7 @@ export function HomepageSettingsForm({
   }, []);
 
   function previewVoice() {
-    const value = welcomeTextRef.current?.value.trim();
+    const value = welcomeText.trim();
     if (
       !value ||
       !("speechSynthesis" in window) ||
@@ -120,6 +390,32 @@ export function HomepageSettingsForm({
     if (voice) utterance.voice = voice;
 
     synth.speak(utterance);
+  }
+
+  function patchSection(
+    key: "categories" | "arrivals",
+    patch: Partial<HomepageSectionCopy>,
+  ) {
+    setSections((current) =>
+      key === "categories"
+        ? { ...current, categories: { ...current.categories, ...patch } }
+        : { ...current, arrivals: { ...current.arrivals, ...patch } },
+    );
+  }
+
+  function patchReviews(patch: Partial<HomepageReviewSection>) {
+    setSections((current) => ({
+      ...current,
+      reviews: { ...current.reviews, ...patch },
+    }));
+  }
+
+  function fillAnnouncementFromFees() {
+    setAnnouncementItems([
+      { text: `Delivery ${currencySymbol}${feesDhaka} inside Dhaka`, enabled: true },
+      { text: `${currencySymbol}${feesOutside} outside Dhaka`, enabled: true },
+      { text: "Cash on delivery", enabled: true },
+    ]);
   }
 
   function patchOffer(patch: Partial<HeroOffer>) {
@@ -163,13 +459,7 @@ export function HomepageSettingsForm({
   }
 
   function moveSlide(index: number, direction: -1 | 1) {
-    setSlides((current) => {
-      const next = [...current];
-      const target = index + direction;
-      if (target < 0 || target >= next.length) return current;
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
+    setSlides((current) => moveItem(current, index, direction));
   }
 
   function removeSlide(index: number) {
@@ -183,6 +473,25 @@ export function HomepageSettingsForm({
       <input type="hidden" name="hero_carousel" value={JSON.stringify(slides)} />
       <input type="hidden" name="store_logo" value={logo} />
       <input type="hidden" name="homepage_watermark" value={watermark} />
+      <input type="hidden" name="homepage_cta_primary" value={JSON.stringify(primary)} />
+      <input
+        type="hidden"
+        name="homepage_cta_secondary"
+        value={JSON.stringify(secondary)}
+      />
+      <input type="hidden" name="homepage_highlights" value={JSON.stringify(highlights)} />
+      <input type="hidden" name="homepage_promises" value={JSON.stringify(promises)} />
+      <input type="hidden" name="homepage_sections" value={sectionsJson} />
+      <input type="hidden" name="homepage_announcement" value={announcementJson} />
+      <input type="hidden" name="homepage_audio" value={audioJson} />
+      <input
+        type="hidden"
+        name="welcome_audio_enabled"
+        value={audioMode === "off" ? "0" : "on"}
+      />
+      {audioMode !== "voice" && (
+        <input type="hidden" name="welcome_audio_text" value={welcomeText} />
+      )}
 
       {/* --------------------------- welcome text --------------------------- */}
       <section className="rounded-[6px] border border-line p-4">
@@ -200,7 +509,7 @@ export function HomepageSettingsForm({
             <input
               id="homepage-kicker"
               name="homepage_kicker"
-              defaultValue={copy.kicker}
+              defaultValue={content.kicker}
               maxLength={HOMEPAGE_KICKER_MAX}
               className="input text-[13px]"
               placeholder="New season · Ballet & little wonders"
@@ -218,7 +527,7 @@ export function HomepageSettingsForm({
               id="homepage-heading"
               name="homepage_heading"
               rows={2}
-              defaultValue={copy.heading}
+              defaultValue={content.heading}
               maxLength={HOMEPAGE_HEADING_MAX}
               className="input text-[13px]"
             />
@@ -235,7 +544,7 @@ export function HomepageSettingsForm({
               id="homepage-subtitle"
               name="homepage_subtitle"
               rows={3}
-              defaultValue={copy.subtitle}
+              defaultValue={content.subtitle}
               maxLength={HOMEPAGE_SUBTITLE_MAX}
               className="input text-[13px]"
             />
@@ -244,6 +553,388 @@ export function HomepageSettingsForm({
             </p>
           </div>
         </div>
+      </section>
+
+      {/* ------------------------------- buttons ---------------------------- */}
+      <section className="mt-5 rounded-[6px] border border-line p-4">
+        <h3 className="text-[12px] font-semibold text-ink">Buttons</h3>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+          The two large buttons under the welcome text. Untick a button or clear its label
+          to hide it.
+        </p>
+
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <CtaFields
+            idPrefix="homepage-primary"
+            title="Primary button"
+            value={primary}
+            onChange={(patch) => setPrimary((current) => ({ ...current, ...patch }))}
+          />
+          <CtaFields
+            idPrefix="homepage-secondary"
+            title="Secondary button"
+            value={secondary}
+            onChange={(patch) => setSecondary((current) => ({ ...current, ...patch }))}
+          />
+        </div>
+      </section>
+
+      {/* ------------------------------ info rows --------------------------- */}
+      <section className="mt-5 rounded-[6px] border border-line p-4">
+        <h3 className="text-[12px] font-semibold text-ink">Info rows</h3>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+          The small label and value pairs under the hero buttons, such as delivery and
+          payment. Add up to {HOMEPAGE_ARRAY_MAX} rows.
+        </p>
+
+        <div className="mt-3 space-y-2">
+          {highlights.map((item, index) => (
+            <div
+              key={`highlight-${index}`}
+              className="rounded-[6px] border border-line p-2.5"
+            >
+              <div className="flex items-start gap-2">
+                <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+                  <input
+                    value={item.label}
+                    onChange={(event) =>
+                      setHighlights((current) =>
+                        current.map((row, i) =>
+                          i === index ? { ...row, label: event.target.value } : row,
+                        ),
+                      )
+                    }
+                    maxLength={HOMEPAGE_HIGHLIGHT_LABEL_MAX}
+                    className="input text-[12px]"
+                    placeholder="Delivery"
+                    aria-label={`Info row ${index + 1} label`}
+                  />
+                  <input
+                    value={item.value}
+                    onChange={(event) =>
+                      setHighlights((current) =>
+                        current.map((row, i) =>
+                          i === index ? { ...row, value: event.target.value } : row,
+                        ),
+                      )
+                    }
+                    maxLength={HOMEPAGE_HIGHLIGHT_VALUE_MAX}
+                    className="input text-[12px]"
+                    placeholder="2–4 days nationwide"
+                    aria-label={`Info row ${index + 1} value`}
+                  />
+                </div>
+                <RowControls
+                  index={index}
+                  length={highlights.length}
+                  label="info row"
+                  onMove={(direction) =>
+                    setHighlights((current) => moveItem(current, index, direction))
+                  }
+                  onRemove={() =>
+                    setHighlights((current) => current.filter((_, i) => i !== index))
+                  }
+                />
+              </div>
+              <div className="mt-2">
+                <Checkbox
+                  id={`highlight-enabled-${index}`}
+                  label="Show this row"
+                  checked={item.enabled}
+                  onChange={(enabled) =>
+                    setHighlights((current) =>
+                      current.map((row, i) =>
+                        i === index ? { ...row, enabled } : row,
+                      ),
+                    )
+                  }
+                />
+              </div>
+            </div>
+          ))}
+
+          {highlights.length === 0 && (
+            <p className="rounded-[6px] bg-raised px-3 py-2 text-[11px] leading-relaxed text-muted">
+              No info rows yet — the storefront hides this strip until you add one.
+            </p>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            setHighlights((current) => [
+              ...current,
+              { label: "", value: "", enabled: true },
+            ])
+          }
+          disabled={highlights.length >= HOMEPAGE_ARRAY_MAX}
+          className="btn btn-secondary btn-sm mt-3"
+        >
+          + Add info row
+        </button>
+      </section>
+
+      {/* ---------------------------- promise cards ------------------------- */}
+      <section className="mt-5 rounded-[6px] border border-line p-4">
+        <h3 className="text-[12px] font-semibold text-ink">Promise cards</h3>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+          The short reassurance cards near the bottom of the homepage. Add up to{" "}
+          {HOMEPAGE_ARRAY_MAX} cards.
+        </p>
+
+        <div className="mt-3 space-y-2">
+          {promises.map((item, index) => (
+            <div
+              key={`promise-${index}`}
+              className="rounded-[6px] border border-line p-2.5"
+            >
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <input
+                    value={item.title}
+                    onChange={(event) =>
+                      setPromises((current) =>
+                        current.map((row, i) =>
+                          i === index ? { ...row, title: event.target.value } : row,
+                        ),
+                      )
+                    }
+                    maxLength={HOMEPAGE_PROMISE_TITLE_MAX}
+                    className="input text-[12px]"
+                    placeholder="Order, then we call"
+                    aria-label={`Promise card ${index + 1} title`}
+                  />
+                  <textarea
+                    value={item.body}
+                    onChange={(event) =>
+                      setPromises((current) =>
+                        current.map((row, i) =>
+                          i === index ? { ...row, body: event.target.value } : row,
+                        ),
+                      )
+                    }
+                    rows={2}
+                    maxLength={HOMEPAGE_PROMISE_BODY_MAX}
+                    className="input text-[12px]"
+                    placeholder="Place the order online and we ring you to confirm…"
+                    aria-label={`Promise card ${index + 1} body`}
+                  />
+                </div>
+                <RowControls
+                  index={index}
+                  length={promises.length}
+                  label="promise card"
+                  onMove={(direction) =>
+                    setPromises((current) => moveItem(current, index, direction))
+                  }
+                  onRemove={() =>
+                    setPromises((current) => current.filter((_, i) => i !== index))
+                  }
+                />
+              </div>
+              <div className="mt-2">
+                <Checkbox
+                  id={`promise-enabled-${index}`}
+                  label="Show this card"
+                  checked={item.enabled}
+                  onChange={(enabled) =>
+                    setPromises((current) =>
+                      current.map((row, i) =>
+                        i === index ? { ...row, enabled } : row,
+                      ),
+                    )
+                  }
+                />
+              </div>
+            </div>
+          ))}
+
+          {promises.length === 0 && (
+            <p className="rounded-[6px] bg-raised px-3 py-2 text-[11px] leading-relaxed text-muted">
+              No promise cards yet — the storefront hides this section until you add one.
+            </p>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            setPromises((current) => [
+              ...current,
+              { title: "", body: "", enabled: true },
+            ])
+          }
+          disabled={promises.length >= HOMEPAGE_ARRAY_MAX}
+          className="btn btn-secondary btn-sm mt-3"
+        >
+          + Add promise card
+        </button>
+      </section>
+
+      {/* --------------------------- section headings ----------------------- */}
+      <section className="mt-5 rounded-[6px] border border-line p-4">
+        <h3 className="text-[12px] font-semibold text-ink">Section headings</h3>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+          The eyebrows, headings and links above the category, new-arrival and review
+          sections. Leave any field blank to hide it.
+        </p>
+
+        <div className="mt-3 grid gap-3 lg:grid-cols-3">
+          <SectionGroup
+            idPrefix="categories-section"
+            title="Categories"
+            eyebrow={sections.categories.eyebrow}
+            heading={sections.categories.heading}
+            third={sections.categories.linkLabel}
+            thirdLabel="Link label"
+            thirdPlaceholder="See everything"
+            onChange={(field, value) => {
+              if (field === "eyebrow") patchSection("categories", { eyebrow: value });
+              else if (field === "heading") patchSection("categories", { heading: value });
+              else patchSection("categories", { linkLabel: value });
+            }}
+          />
+          <SectionGroup
+            idPrefix="arrivals-section"
+            title="New arrivals"
+            eyebrow={sections.arrivals.eyebrow}
+            heading={sections.arrivals.heading}
+            third={sections.arrivals.linkLabel}
+            thirdLabel="Link label"
+            thirdPlaceholder="View all"
+            onChange={(field, value) => {
+              if (field === "eyebrow") patchSection("arrivals", { eyebrow: value });
+              else if (field === "heading") patchSection("arrivals", { heading: value });
+              else patchSection("arrivals", { linkLabel: value });
+            }}
+          />
+          <SectionGroup
+            idPrefix="reviews-section"
+            title="Reviews"
+            eyebrow={sections.reviews.eyebrow}
+            heading={sections.reviews.heading}
+            third={sections.reviews.subtitle}
+            thirdLabel="Subtitle"
+            thirdPlaceholder="Little moments, happy feet and a few kind words from our customers."
+            thirdMultiline
+            onChange={(field, value) => {
+              if (field === "eyebrow") patchReviews({ eyebrow: value });
+              else if (field === "heading") patchReviews({ heading: value });
+              else patchReviews({ subtitle: value });
+            }}
+          />
+        </div>
+      </section>
+
+      {/* -------------------------- announcement bar ------------------------ */}
+      <section className="mt-5 rounded-[6px] border border-line p-4">
+        <h3 className="text-[12px] font-semibold text-ink">Top announcement bar</h3>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+          The slim strip above the header. Add up to {HOMEPAGE_ARRAY_MAX} short messages;
+          they wrap to fit the screen and can each be switched off.
+        </p>
+
+        <div className="mt-3">
+          <Checkbox
+            id="announcement-enabled"
+            label="Show the announcement bar"
+            checked={announcementEnabled}
+            onChange={setAnnouncementEnabled}
+          />
+        </div>
+
+        <div className="mt-3 space-y-2">
+          {announcementItems.map((item, index) => (
+            <div
+              key={`announcement-${index}`}
+              className="rounded-[6px] border border-line p-2.5"
+            >
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <input
+                    value={item.text}
+                    onChange={(event) =>
+                      setAnnouncementItems((current) =>
+                        current.map((row, i) =>
+                          i === index ? { ...row, text: event.target.value } : row,
+                        ),
+                      )
+                    }
+                    maxLength={HOMEPAGE_ANNOUNCEMENT_MAX}
+                    className="input text-[12px]"
+                    placeholder="Delivery {currency}{dhaka_fee} inside Dhaka"
+                    aria-label={`Announcement ${index + 1} text`}
+                  />
+                </div>
+                <RowControls
+                  index={index}
+                  length={announcementItems.length}
+                  label="announcement"
+                  onMove={(direction) =>
+                    setAnnouncementItems((current) =>
+                      moveItem(current, index, direction),
+                    )
+                  }
+                  onRemove={() =>
+                    setAnnouncementItems((current) =>
+                      current.filter((_, i) => i !== index),
+                    )
+                  }
+                />
+              </div>
+              <div className="mt-2">
+                <Checkbox
+                  id={`announcement-enabled-${index}`}
+                  label="Show this message"
+                  checked={item.enabled}
+                  onChange={(enabled) =>
+                    setAnnouncementItems((current) =>
+                      current.map((row, i) =>
+                        i === index ? { ...row, enabled } : row,
+                      ),
+                    )
+                  }
+                />
+              </div>
+            </div>
+          ))}
+
+          {announcementItems.length === 0 && (
+            <p className="rounded-[6px] bg-raised px-3 py-2 text-[11px] leading-relaxed text-muted">
+              No announcement messages yet — add one below or keep the bar disabled.
+            </p>
+          )}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={fillAnnouncementFromFees}
+            className="btn btn-secondary btn-sm"
+          >
+            Fill from current delivery fees
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setAnnouncementItems((current) => [
+                ...current,
+                { text: "", enabled: true },
+              ])
+            }
+            disabled={announcementItems.length >= HOMEPAGE_ARRAY_MAX}
+            className="btn btn-ghost btn-sm"
+          >
+            + Add message
+          </button>
+        </div>
+
+        <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
+          You can use {"{currency}"}, {"{dhaka_fee}"} and {"{outside_fee}"} in a message;
+          they fill in from Settings → Delivery. Checkout fees still come from
+          Settings → Delivery.
+        </p>
       </section>
 
       <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-3">
@@ -566,66 +1257,108 @@ export function HomepageSettingsForm({
         </div>
       </section>
 
-      {/* --------------------------- welcome audio -------------------------- */}
+      {/* --------------------------- landing audio -------------------------- */}
       <section className="mt-5 rounded-[6px] border border-line p-4">
-        <h3 className="text-[12px] font-semibold text-ink">Welcome audio</h3>
+        <h3 className="text-[12px] font-semibold text-ink">Landing audio</h3>
         <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-          A short spoken welcome that plays after the customer&apos;s first tap or click.
-          Customers can mute it with the sound button in the corner of the storefront.
+          Choose what plays after the customer&apos;s first tap or click: a spoken welcome,
+          an uploaded music track, or nothing. Customers can mute it with the sound button
+          in the corner of the storefront.
         </p>
 
         <div className="mt-3 space-y-3">
-          <label className="flex items-center gap-2 text-[13px] text-ink">
-            <input
-              type="checkbox"
-              name="welcome_audio_enabled"
-              value="on"
-              defaultChecked={welcomeAudioEnabled}
-              className="h-4 w-4 accent-brand"
-            />
-            Play welcome message after the customer&apos;s first tap
-          </label>
-
           <div>
-            <label htmlFor="welcome-audio-text" className="label">
-              Welcome message
+            <label htmlFor="landing-audio-mode" className="label">
+              Audio
             </label>
-            <input
-              ref={welcomeTextRef}
-              id="welcome-audio-text"
-              name="welcome_audio_text"
-              type="text"
-              maxLength={300}
-              defaultValue={welcomeAudioText}
-              placeholder={WELCOME_AUDIO_TEXT}
+            <select
+              id="landing-audio-mode"
+              value={audioMode}
+              onChange={(event) =>
+                setAudioMode(event.target.value as HomepageAudioMode)
+              }
               className="input text-[13px]"
-            />
-            <p className="mt-1 text-[11px] leading-relaxed text-muted">
-              Spoken by the browser&apos;s built-in voice. Leave blank to use the default
-              message.
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={previewVoice}
-                disabled={!speechSupported}
-                className="btn btn-secondary btn-sm"
-              >
-                Preview voice
-              </button>
-              <span className="text-[11px] leading-relaxed text-muted">
-                {speechSupported
-                  ? "Uses the browser voice on this device."
-                  : "Speech preview is not available in this browser."}
-              </span>
-            </div>
+            >
+              <option value="off">Off — no sound</option>
+              <option value="voice">Spoken welcome (browser voice)</option>
+              <option value="music">Uploaded music track</option>
+            </select>
           </div>
+
+          {audioMode === "voice" && (
+            <div>
+              <label htmlFor="welcome-audio-text" className="label">
+                Welcome message
+              </label>
+              <input
+                id="welcome-audio-text"
+                name="welcome_audio_text"
+                type="text"
+                maxLength={300}
+                value={welcomeText}
+                onChange={(event) => setWelcomeText(event.target.value)}
+                placeholder={WELCOME_AUDIO_TEXT}
+                className="input text-[13px]"
+              />
+              <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                Spoken by the browser&apos;s built-in voice. Leave blank to use the default
+                message.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={previewVoice}
+                  disabled={!speechSupported}
+                  className="btn btn-secondary btn-sm"
+                >
+                  Preview voice
+                </button>
+                <span className="text-[11px] leading-relaxed text-muted">
+                  {speechSupported
+                    ? "Uses the browser voice on this device."
+                    : "Speech preview is not available in this browser."}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {audioMode === "music" && (
+            <div className="space-y-3">
+              <AudioPicker
+                id="homepage-audio-music"
+                label="Music track"
+                value={musicUrl}
+                onChange={setMusicUrl}
+                hint="Upload an MP3, WAV or OGG track. If no track is chosen, the spoken welcome is used when a message is available."
+              />
+              <div>
+                <label htmlFor="homepage-audio-volume" className="label">
+                  Volume · {volume}%
+                </label>
+                <input
+                  id="homepage-audio-volume"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={volume}
+                  onChange={(event) => setVolume(Number(event.target.value))}
+                  className="w-full accent-brand"
+                />
+              </div>
+              <Checkbox
+                id="homepage-audio-loop"
+                label="Loop the music"
+                checked={loop}
+                onChange={setLoop}
+              />
+            </div>
+          )}
         </div>
 
         <p className="mt-3 rounded-[6px] bg-raised px-3 py-2 text-[11px] leading-relaxed text-muted">
-          Browsers cannot autoplay sound before a tap or click. The message plays once
-          per browser session, and customers can mute it. Leave the message blank to use
-          the default welcome text.
+          Browsers cannot autoplay sound before a tap or click. Audio plays once per browser
+          session, and customers can mute or resume it with the sound button.
         </p>
       </section>
 
@@ -634,9 +1367,9 @@ export function HomepageSettingsForm({
           Save homepage
         </button>
         <p className="text-[11px] leading-relaxed text-muted">
-          Uploaded pictures are stored with the store data. Empty picture slots fall back to
-          the newest products, an empty logo falls back to the default logo, and an empty
-          watermark is hidden.
+          Uploaded pictures and music are stored with the store data. Empty picture slots
+          fall back to the newest products, an empty logo falls back to the default logo,
+          and an empty watermark is hidden.
         </p>
       </div>
     </form>

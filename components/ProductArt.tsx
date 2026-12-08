@@ -1,21 +1,31 @@
 import { gradientFor } from "@/lib/utils";
+import { SmartImage } from "./SmartImage";
 
 export function ProductArt({
   name,
   image,
   className = "",
+  sizes = "(min-width:1024px) 33vw, 50vw",
+  widths,
+  priority = false,
 }: {
   name: string;
   image?: string | null;
   className?: string;
+  /** Browser `sizes` hint; callers with a known slot should override it. */
+  sizes?: string;
+  widths?: number[];
+  priority?: boolean;
 }) {
   if (image) {
     return (
-      <img
+      <SmartImage
         src={image}
         alt={name}
         className={`h-full w-full object-cover ${className}`}
-        loading="lazy"
+        sizes={sizes}
+        widths={widths}
+        priority={priority}
       />
     );
   }

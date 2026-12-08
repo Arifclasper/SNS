@@ -6,6 +6,7 @@ import {
   STORE_SHORT_NAME,
 } from "@/lib/config";
 import type { StoreContact } from "@/lib/settings";
+import { SmartImage } from "./SmartImage";
 import { SocialLinks } from "./SocialLinks";
 
 export function SiteFooter({
@@ -26,9 +27,11 @@ export function SiteFooter({
       <div className="mx-auto grid max-w-[1280px] gap-10 px-5 py-14 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <div className="flex items-center gap-3">
-            <img
+            <SmartImage
               src={logo || STORE_LOGO}
               alt={storeName}
+              widths={[96, 128, 192]}
+              sizes="64px"
               className="h-16 w-16 rounded-full object-cover ring-1 ring-white/20"
             />
             <div className="flex flex-col leading-none">
@@ -80,6 +83,11 @@ export function SiteFooter({
             <li>
               <Link href="/track" className="transition-colors hover:text-white">
                 Track your order
+              </Link>
+            </li>
+            <li>
+              <Link href="/contact" className="transition-colors hover:text-white">
+                Contact us
               </Link>
             </li>
             <li>Cash on delivery</li>

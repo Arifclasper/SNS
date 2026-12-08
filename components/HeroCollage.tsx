@@ -75,7 +75,12 @@ export function HeroCollage({
         href={offer.href || "/products"}
         className="group relative col-span-3 row-span-6 overflow-hidden rounded-[18px] border border-white/70 bg-raised shadow-[0_28px_60px_-38px_rgba(92,58,74,0.6)] transition-transform duration-300 hover:-translate-y-0.5"
       >
-        <ProductArt name={offer.name} image={offer.image} />
+        <ProductArt
+          name={offer.name}
+          image={offer.image}
+          sizes="(min-width:1024px) 30vw, 100vw"
+          priority
+        />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
         {(offer.badge || offer.title) && (
           <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6">
@@ -98,7 +103,11 @@ export function HeroCollage({
         href={upcoming.href || "/products"}
         className="group relative col-span-2 row-span-3 overflow-hidden rounded-[18px] border border-white/70 bg-raised shadow-[0_24px_50px_-36px_rgba(92,58,74,0.6)] transition-transform duration-300 hover:-translate-y-0.5"
       >
-        <ProductArt name={upcoming.name} image={upcoming.image} />
+        <ProductArt
+          name={upcoming.name}
+          image={upcoming.image}
+          sizes="(min-width:1024px) 20vw, 50vw"
+        />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
         <div className="absolute inset-x-0 bottom-0 p-3.5">
           <span className="inline-block rounded-[3px] bg-white/15 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur">
@@ -126,7 +135,11 @@ export function HeroCollage({
             aria-label={slide.title || "Featured product"}
             className="block h-full w-full"
           >
-            <ProductArt name={slide.name} image={slide.image} />
+            <ProductArt
+              name={slide.name}
+              image={slide.image}
+              sizes="(min-width:1024px) 20vw, 50vw"
+            />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
             <div className="absolute inset-x-0 bottom-0 p-3.5 pb-8">
               <p className="line-clamp-2 text-[12px] font-medium text-white">{slide.title}</p>

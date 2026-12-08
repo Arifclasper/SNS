@@ -14,6 +14,7 @@ const NAV = [
   { href: "/admin/products", label: "Products", icon: "box" },
   { href: "/admin/stock", label: "Stock", icon: "stack" },
   { href: "/admin/orders", label: "Orders", icon: "bag" },
+  { href: "/admin/messages", label: "Messages", icon: "message" },
   { href: "/admin/receipts", label: "Receipts", icon: "receipt" },
   { href: "/admin/accounts", label: "Accounts", icon: "money" },
   { href: "/admin/reviews", label: "Reviews", icon: "star" },
@@ -99,6 +100,13 @@ function Icon({ name }: { name: string }) {
           <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" />
         </svg>
       );
+    case "message":
+      return (
+        <svg {...common}>
+          <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.4 9.4 0 0 1-3.2-.6L3 21l1.7-5.1A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4Z" />
+          <path d="M8.5 11h7M8.5 14h4.5" />
+        </svg>
+      );
     default:
       return (
         <svg {...common}>
@@ -115,12 +123,14 @@ export function AdminShell({
   adminAvatar,
   storeLogo,
   storeName,
+  unreadMessages = 0,
 }: {
   children: React.ReactNode;
   adminName?: string;
   adminAvatar?: string;
   storeLogo?: string;
   storeName?: string;
+  unreadMessages?: number;
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -185,6 +195,11 @@ export function AdminShell({
                     <Icon name={item.icon} />
                   </span>
                   {item.label}
+                  {item.href === "/admin/messages" && unreadMessages > 0 && (
+                    <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white">
+                      {unreadMessages > 99 ? "99+" : unreadMessages}
+                    </span>
+                  )}
                 </Link>
               </li>
             );

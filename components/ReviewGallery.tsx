@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SmartImage } from "@/components/SmartImage";
 import { Stars } from "@/components/Stars";
 
 export type ReviewPhoto = {
@@ -75,10 +76,10 @@ export function ReviewGallery({ photos }: { photos: ReviewPhoto[] }) {
             aria-haspopup="dialog"
             className="group relative aspect-square w-[calc(50%-0.375rem)] overflow-hidden rounded-[14px] border border-line bg-brand-soft shadow-[0_18px_35px_-30px_rgba(92,58,74,0.6)] transition-shadow hover:shadow-[0_22px_45px_-28px_rgba(92,58,74,0.55)] sm:w-[calc(33.333%-0.667rem)] lg:w-[calc(16.666%-0.834rem)]"
           >
-            <img
+            <SmartImage
               src={photo.src}
               alt={`Photo ${index + 1} from ${photo.name}`}
-              loading="lazy"
+              sizes="(min-width:1024px) 17vw, (min-width:640px) 33vw, 50vw"
               className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out motion-safe:group-hover:scale-105"
             />
             <span
@@ -128,9 +129,12 @@ export function ReviewGallery({ photos }: { photos: ReviewPhoto[] }) {
             onClick={(event) => event.stopPropagation()}
             className="flex max-h-full w-full max-w-[900px] flex-col items-center"
           >
-            <img
+            <SmartImage
               src={active.src}
               alt={`Photo ${(openIndex ?? 0) + 1} of ${photos.length} from ${active.name}`}
+              sizes="(min-width:900px) 900px, 100vw"
+              widths={[640, 900, 1280]}
+              loading="eager"
               className="max-h-[72vh] w-auto max-w-full rounded-[16px] border border-white/20 object-contain shadow-2xl"
             />
             <figcaption className="mt-4 max-w-[620px] text-center text-[13px] font-medium text-white/90">

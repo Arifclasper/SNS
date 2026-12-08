@@ -1,13 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { trackOrder, type TrackState } from "@/app/(shop)/track/actions";
 import { OrderStatusTimeline } from "@/components/OrderStatusTimeline";
 import {
   formatDateTime,
-  money,
   ORDER_STATUS_LABEL,
   ORDER_STATUS_STYLE,
 } from "@/lib/utils";
@@ -39,46 +37,30 @@ export function TrackForm() {
           </div>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="track-code" className="label">
-              Order number
-            </label>
-            <input
-              id="track-code"
-              name="code"
-              defaultValue={state.fields?.code ?? ""}
-              className="input"
-              placeholder="SNS-261105-0001"
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              required
-            />
-          </div>
-
-          <div>
-            <label htmlFor="track-phone" className="label">
-              Phone number
-            </label>
-            <input
-              id="track-phone"
-              name="phone"
-              type="tel"
-              inputMode="tel"
-              defaultValue={state.fields?.phone ?? ""}
-              className="input"
-              placeholder="01XXXXXXXXX"
-              autoComplete="tel"
-              required
-            />
-          </div>
+        <div>
+          <label htmlFor="track-code" className="label">
+            Order number
+          </label>
+          <input
+            id="track-code"
+            name="code"
+            defaultValue={state.fields?.code ?? ""}
+            className="input"
+            placeholder="SNS-261105-0001"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            required
+          />
+          <p className="mt-1 text-[11px] leading-relaxed text-muted">
+            No phone number needed. The order number is printed on your receipt and
+            shown on your confirmation page.
+          </p>
         </div>
 
         <div className="mt-5 flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-[11px] leading-relaxed text-muted">
-            Use the order number from your confirmation page and the phone number you
-            ordered with.
+            Enter the number exactly as it appears, for example SNS-261105-0001.
           </p>
           <SubmitButton />
         </div>
@@ -107,15 +89,7 @@ export function TrackForm() {
               </span>
             </div>
 
-            <dl className="mt-5 grid gap-4 border-t border-line pt-4 text-[13px] sm:grid-cols-3">
-              <div>
-                <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-                  Total
-                </dt>
-                <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-ink">
-                  {money(order.total)}
-                </dd>
-              </div>
+            <dl className="mt-5 grid gap-4 border-t border-line pt-4 text-[13px] sm:grid-cols-2">
               <div>
                 <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
                   Courier
@@ -138,17 +112,6 @@ export function TrackForm() {
               Placed {formatDateTime(order.created_at)} · Updated{" "}
               {formatDateTime(order.updated_at)}
             </p>
-
-            {order.public_token && (
-              <div className="mt-5">
-                <Link
-                  href={`/order/${encodeURIComponent(order.public_token)}`}
-                  className="btn btn-secondary btn-sm"
-                >
-                  View full order
-                </Link>
-              </div>
-            )}
           </div>
         </div>
       )}

@@ -145,7 +145,12 @@ export function ProductDetail({
           />
         ) : (
           <>
-            <ProductArt name={product.name} image={displayImage} />
+            <ProductArt
+              name={product.name}
+              image={displayImage}
+              sizes="(min-width:1024px) 45vw, 100vw"
+              priority
+            />
             {off !== null && (
               <span className="absolute left-4 top-4 rounded-full bg-brand px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm">
                 −{off}% today
