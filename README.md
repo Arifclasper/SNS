@@ -271,6 +271,20 @@ pages and `/api/admin/*` routes run; the admin layout and server actions verify
 it again as defence in depth. Logging out clears the cookie. Because JWTs are
 stateless, rotating `JWT_SECRET` invalidates every existing session.
 
+### Change password
+
+**Admin → Change password** (sidebar, above Sign out) asks for the secret code
+(`ADMIN_RESET_CODE`, default `1971`), then for a new password. The new password
+is stored as a salted scrypt hash in the `settings` collection
+(`admin_password_hash`), and the admin is signed out and asked to log in again.
+
+After a password change, the database hash takes priority over
+`ADMIN_PASSWORD`; the environment value only works while no hash exists. If the
+new password is lost, clear the `admin_password_hash` setting from MongoDB and
+the environment password becomes usable again. Changing the password does not
+invalidate admin sessions on other devices; they last until the JWT expires
+(up to 12 hours).
+
 Admin detail pages use MongoDB ObjectId strings in the URL, for example
 `/admin/products/<objectid>` and `/admin/orders/<objectid>`. The cart is stored
 in the browser under the localStorage key `sns_cart_v2`; cart lines reference
@@ -387,6 +401,8 @@ Production: **https://snscollection.vercel.app** (Vercel project `sns.collection
   bar, info rows, promise cards, section headings and audio/music
 - Messages: unread count, filter/search, mark read, one-tap WhatsApp reply and
   delete
+- Change password: secret-code confirmation, salted scrypt hash in MongoDB,
+  sign-out and re-login with the new password
 
 Changing stock anywhere writes a `stock_moves` document, so the on-hand number
 and the history always agree. Cancelling an order reverses its stock
@@ -420,7 +436,8 @@ orders created before this change; new orders get a token automatically.
 pictures:
 
 - Welcome text: kicker, big heading and sentence.
-- Both hero buttons: text, link and an on/off switch.
+- Both hero buttons: text, link and an on/off switch. The “See new arrivals”
+  button is off by default; enable it in Admin → Homepage if wanted.
 - The header Track order button: on/off. It shows a plain pin icon on phones
   and the pink button on desktop; the mobile-menu and footer links stay.
 - The three info rows (Delivery / Payment / Exchange): label, value and on/off.

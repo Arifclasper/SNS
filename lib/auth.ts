@@ -1,11 +1,21 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { Setting } from "./models";
+import { ready } from "./mongoose";
+import { verifyStoredPassword } from "./password";
 import {
   ADMIN_COOKIE,
   ADMIN_MAX_AGE,
   signAdminToken,
   verifyAdminToken,
 } from "./jwt";
+
+/** Cookie that unlocks the new-password step after the secret code is entered. */
+export const ADMIN_PASSWORD_RESET_COOKIE = "sns_pw_reset";
+export const ADMIN_PASSWORD_RESET_PATH = "/admin/change-password";
+export const ADMIN_PASSWORD_RESET_MAX_AGE = 600;
+
+const STORED_PASSWORD_SETTING = "admin_password_hash";
 
 const WEAK_PASSWORDS = new Set([
   "change-me",
@@ -52,13 +62,34 @@ function passwordsMatch(input: string, expected: string): boolean {
   return timingSafeEqual(actual, wanted);
 }
 
+/**
+ * Reads the owner-set password hash from the settings collection. Any database
+ * problem returns null so login can still fall back to the environment value.
+ */
+async function storedAdminPasswordHash(): Promise<string | null> {
+  try {
+    await ready();
+    const setting = await Setting.findOne({ _id: STORED_PASSWORD_SETTING }).lean();
+    const value = typeof setting?.value === "string" ? setting.value.trim() : "";
+    return value || null;
+  } catch (error) {
+    console.error("Could not read the stored admin password hash", error);
+    return null;
+  }
+}
+
 export async function isAuthed(): Promise<boolean> {
   const store = await cookies();
   return verifyAdminToken(store.get(ADMIN_COOKIE)?.value);
 }
 
 export async function signIn(password: string): Promise<boolean> {
-  if (!passwordsMatch(password, adminPassword())) return false;
+  const stored = await storedAdminPasswordHash();
+  const matches = stored
+    ? await verifyStoredPassword(password, stored)
+    : passwordsMatch(password, adminPassword());
+
+  if (!matches) return false;
 
   const store = await cookies();
   store.set(ADMIN_COOKIE, await signAdminToken(), {

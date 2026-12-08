@@ -110,7 +110,7 @@ const DEFAULT_PRIMARY: HomepageCta = {
 const DEFAULT_SECONDARY: HomepageCta = {
   label: "See new arrivals",
   href: "/products",
-  enabled: true,
+  enabled: false,
 };
 
 const DEFAULT_HIGHLIGHTS: HomepageHighlight[] = [

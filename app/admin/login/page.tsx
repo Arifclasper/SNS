@@ -8,8 +8,14 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Sign in" };
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ changed?: string }>;
+}) {
   if (await isAuthed()) redirect("/admin");
+
+  const sp = await searchParams;
 
   let storeName = STORE_NAME;
   let storeShortName = STORE_SHORT_NAME;
@@ -24,7 +30,11 @@ export default async function LoginPage() {
 
   return (
     <div className="admin-login flex min-h-screen items-center justify-center px-5 py-16">
-      <LoginForm storeName={storeName} storeShortName={storeShortName} />
+      <LoginForm
+        storeName={storeName}
+        storeShortName={storeShortName}
+        changed={sp.changed === "1"}
+      />
     </div>
   );
 }

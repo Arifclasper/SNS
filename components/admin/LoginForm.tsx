@@ -8,9 +8,11 @@ import { STORE_NAME, STORE_SHORT_NAME } from "@/lib/config";
 export function LoginForm({
   storeName = STORE_NAME,
   storeShortName = STORE_SHORT_NAME,
+  changed = false,
 }: {
   storeName?: string;
   storeShortName?: string;
+  changed?: boolean;
 }) {
   const [state, formAction] = useActionState<AdminState, FormData>(loginAction, {});
 
@@ -37,6 +39,12 @@ export function LoginForm({
         <p className="mt-1 text-[12px] text-muted">
           Manage categories, products and stock.
         </p>
+
+        {changed && (
+          <div className="mt-5 rounded-[6px] border border-success/25 bg-success-soft px-3 py-2 text-[12px] text-success">
+            Password changed. Sign in with your new password.
+          </div>
+        )}
 
         <form action={formAction} className="mt-6 space-y-4">
           {state.error && (

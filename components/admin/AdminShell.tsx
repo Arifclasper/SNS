@@ -234,6 +234,12 @@ export function AdminShell({
         >
           View storefront ↗
         </Link>
+        <Link
+          href="/admin/change-password"
+          className="flex items-center gap-2 rounded-[6px] px-2.5 py-2 text-[12px] text-muted transition-colors hover:bg-raised hover:text-ink"
+        >
+          Change password
+        </Link>
         <form action={logoutAction}>
           <button
             type="submit"

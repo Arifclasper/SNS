@@ -134,9 +134,22 @@ export function SiteFooter({
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-[1280px] flex-col gap-2 px-5 py-5 text-[12px] text-white/40 sm:flex-row sm:items-center sm:justify-between">
           <span>© {new Date().getFullYear()} {storeName}. All rights reserved.</span>
-          <Link href="/admin" className="transition-colors hover:text-white/70">
-            Owner login
-          </Link>
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+            <span>
+              Developed by{" "}
+              <a
+                href="https://kazi-azizul-haque.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-white/55 underline decoration-white/20 underline-offset-2 transition-colors hover:text-white/80"
+              >
+                Kazi Azizul Haque
+              </a>
+            </span>
+            <Link href="/admin" className="transition-colors hover:text-white/70">
+              Owner login
+            </Link>
+          </div>
         </div>
       </div>
     </footer>
