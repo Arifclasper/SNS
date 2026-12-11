@@ -1,5 +1,5 @@
 import { getOrderByToken, getOrderItems, getSettings } from "@/lib/queries";
-import { renderOrderReceipt } from "@/lib/receipt";
+import { renderOrderReceipt, renderOrderReceiptMobile } from "@/lib/receipt";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,7 +9,9 @@ export async function GET(
   { params }: { params: Promise<{ token: string }> },
 ) {
   const { token } = await params;
-  const inline = new URL(request.url).searchParams.get("inline") === "1";
+  const url = new URL(request.url);
+  const inline = url.searchParams.get("inline") === "1";
+  const mobile = url.searchParams.get("format") === "mobile";
 
   const order = await getOrderByToken(token);
   if (!order) {
@@ -20,7 +22,9 @@ export async function GET(
   const settings = await getSettings();
 
   try {
-    const pdf = await renderOrderReceipt({ order, items, settings });
+    const pdf = mobile
+      ? await renderOrderReceiptMobile({ order, items, settings })
+      : await renderOrderReceipt({ order, items, settings });
 
     return new Response(new Uint8Array(pdf), {
       headers: {

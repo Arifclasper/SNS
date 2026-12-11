@@ -13,6 +13,42 @@ function fail(message: string): never {
 }
 
 /**
+ * Shows or hides a product without leaving the page. Used by the compact
+ * Active/Inactive switches in the admin product lists.
+ */
+export async function setProductStatusAction(
+  id: string,
+  status: "active" | "draft",
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await isAuthed())) {
+    return { ok: false, error: "Your session expired. Please sign in again." };
+  }
+
+  await ready();
+
+  if (!isObjectId(id)) {
+    return { ok: false, error: "That product could not be found." };
+  }
+  if (status !== "active" && status !== "draft") {
+    return { ok: false, error: "Choose either Active or Inactive." };
+  }
+
+  await Product.updateOne(
+    { _id: toObjectId(id)! },
+    { $set: { status, updated_at: new Date().toISOString() } },
+  );
+
+  revalidatePath("/admin/products");
+  revalidatePath(ARRANGE_PATH);
+  revalidatePath("/admin");
+  revalidatePath("/products");
+  revalidatePath("/");
+  revalidatePath("/", "layout");
+
+  return { ok: true };
+}
+
+/**
  * Persists a new global product order. `position` is a dense 0-based index in
  * the order the owner arranged on /admin/products/arrange, so the storefront's
  * default "manual" sort (position asc, then newest) matches it exactly.

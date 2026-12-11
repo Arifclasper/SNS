@@ -26,7 +26,7 @@ export function SortSelect({ basePath }: { basePath: string }) {
           next.delete("page");
           router.push(`${basePath}?${next.toString()}`);
         }}
-        className="h-9 rounded-[6px] border border-line-strong bg-white px-2 text-[13px] font-medium text-ink focus:border-brand focus:outline-none"
+        className="h-9 rounded-[6px] border border-line-strong bg-surface px-2 text-[13px] font-medium text-ink focus:border-brand focus:outline-none"
       >
         {OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>

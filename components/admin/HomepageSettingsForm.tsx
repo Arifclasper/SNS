@@ -1085,7 +1085,7 @@ export function HomepageSettingsForm({
         <section className="min-w-0 rounded-[6px] border border-line p-4">
           <h3 className="text-[12px] font-semibold text-ink">3 · Slider box</h3>
           <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-            Slides advance automatically every 1.5 seconds. Visitors can still flip
+            Slides advance automatically every 2 seconds. Visitors can still flip
             through them with the arrows. Add catalogue products or your own uploaded
             pictures.
           </p>

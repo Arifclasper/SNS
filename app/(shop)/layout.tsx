@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import { CartProvider } from "@/components/CartProvider";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WelcomeAudio } from "@/components/WelcomeAudio";
+import { VisitorTracker } from "@/components/VisitorTracker";
+import {
+  FloatingWhatsApp,
+  WhatsAppProvider,
+} from "@/components/whatsapp/FloatingWhatsApp";
 import { getCategoryTree, getSettings } from "@/lib/queries";
 import {
   STORE_LOGO,
@@ -11,7 +17,8 @@ import {
   WELCOME_AUDIO_TEXT,
 } from "@/lib/config";
 import { announcementLines, parseHomepageContent } from "@/lib/homepage-content";
-import { storeContact } from "@/lib/settings";
+import { footerContent, storeContact } from "@/lib/settings";
+import { storefrontTheme, themeStyleVariables } from "@/lib/storefront-theme";
 
 export const revalidate = 300;
 
@@ -33,6 +40,9 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
   const storeName = settings.store_name?.trim() || STORE_NAME;
   const storeShortName = storeName.split(/\s+/)[0]?.trim() || STORE_SHORT_NAME;
   const contact = storeContact(settings);
+  const footer = footerContent(settings);
+  const theme = storefrontTheme(settings.storefront_theme);
+  const themeVars = themeStyleVariables(theme) as CSSProperties;
   const home = parseHomepageContent(settings);
   const announcement = announcementLines(home, settings);
   const welcomeAudioText = settings.welcome_audio_text?.trim() || WELCOME_AUDIO_TEXT;
@@ -49,35 +59,45 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
 
   return (
     <CartProvider>
-      <div className="flex min-h-screen flex-col">
-        <SiteHeader
-          categories={nav}
-          logo={logo}
-          storeName={storeName}
-          storeShortName={storeShortName}
-          announcement={announcement}
-          trackButtonEnabled={home.trackButtonEnabled}
-          facebookUrl={contact.facebook}
-          instagramUrl={contact.instagram}
-          whatsappUrl={contact.whatsappUrl}
-          youtubeUrl={contact.youtube}
-        />
-        <main className="flex-1">{children}</main>
-        <SiteFooter
-          categories={tree.map((c) => ({ name: c.name, slug: c.slug }))}
-          logo={logo}
-          storeName={storeName}
-          storeShortName={storeShortName}
-          contact={contact}
-        />
-        <WelcomeAudio
-          mode={home.audio.mode}
-          text={welcomeAudioText}
-          musicUrl={home.audio.musicUrl}
-          volume={home.audio.volume}
-          loop={home.audio.loop}
-        />
-      </div>
+      <WhatsAppProvider number={contact.whatsapp}>
+        <div
+          className="flex min-h-screen flex-col bg-surface text-ink"
+          style={themeVars}
+          data-storefront-theme={theme.id}
+          data-mode={theme.mode}
+        >
+          <SiteHeader
+            categories={nav}
+            logo={logo}
+            storeName={storeName}
+            storeShortName={storeShortName}
+            announcement={announcement}
+            trackButtonEnabled={home.trackButtonEnabled}
+            facebookUrl={contact.facebook}
+            instagramUrl={contact.instagram}
+            whatsappUrl={contact.whatsappUrl}
+            youtubeUrl={contact.youtube}
+          />
+          <main className="flex-1">{children}</main>
+          <SiteFooter
+            categories={tree.map((c) => ({ name: c.name, slug: c.slug }))}
+            logo={logo}
+            storeName={storeName}
+            storeShortName={storeShortName}
+            contact={contact}
+            footer={footer}
+          />
+          <WelcomeAudio
+            mode={home.audio.mode}
+            text={welcomeAudioText}
+            musicUrl={home.audio.musicUrl}
+            volume={home.audio.volume}
+            loop={home.audio.loop}
+          />
+          <FloatingWhatsApp />
+          <VisitorTracker />
+        </div>
+      </WhatsAppProvider>
     </CartProvider>
   );
 }

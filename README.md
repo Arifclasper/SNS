@@ -77,7 +77,7 @@ deployment project settings.
 | `NEXT_PUBLIC_STORE_PHONE` | No | Fallback company phone when the `store_phone` setting is empty. |
 | `NEXT_PUBLIC_STORE_PHONE_DISPLAY` | No | Fallback phone text for the footer. |
 | `NEXT_PUBLIC_STORE_ADDRESS` | No | Fallback company address when the `store_address` setting is empty. |
-| `NEXT_PUBLIC_SITE_URL` | No | Canonical public address used for absolute metadata URLs. Defaults to `https://snscollection.vercel.app`. |
+| `NEXT_PUBLIC_SITE_URL` | No | Canonical public address used for absolute metadata URLs. Defaults to `https://snscollection.com.bd`. |
 | `NEXT_PUBLIC_CURRENCY_SYMBOL` | No | Currency symbol. Defaults to `৳`. |
 | `NEXT_PUBLIC_CURRENCY_CODE` | No | Currency code shown in settings. Defaults to `BDT`. |
 | `NEXT_PUBLIC_STORE_NUMBER_LOCALE` | No | Number formatting locale. Defaults to `en-US`. |
@@ -132,7 +132,7 @@ local data folder or database file.
 ## Working against a copy of live data
 
 `npm run dev` connects to whatever `MONGODB_DB` names, so out of the box it shares
-the production database with https://snscollection.vercel.app. Reads are harmless,
+the production database with https://snscollection.com.bd. Reads are harmless,
 but every admin action — saving a product, adjusting stock, deleting a review —
 writes to live data. Work against a copy instead. (`data/` below is used only by
 these maintenance scripts; the app itself still has no local data folder.)
@@ -237,7 +237,7 @@ npm run img:import -- --from data/images-incoming --apply --live SNS_Collection
 ```
 
 Only run that when the owner wants the broken images fixed on
-https://snscollection.vercel.app.
+https://snscollection.com.bd.
 
 > **Warning:** Cloudinary deletion is not reference-counted, and local and
 > production share the same Cloudinary account. Cloudinary deletion is now
@@ -278,6 +278,10 @@ stateless, rotating `JWT_SECRET` invalidates every existing session.
 is stored as a salted scrypt hash in the `settings` collection
 (`admin_password_hash`), and the admin is signed out and asked to log in again.
 
+The login screen now has a **Forgot password?** link that asks for the same
+`ADMIN_RESET_CODE` and lets the owner set a new password without signing in.
+The reset code is shared with the logged-in Change password page.
+
 After a password change, the database hash takes priority over
 `ADMIN_PASSWORD`; the environment value only works while no hash exists. If the
 new password is lost, clear the `admin_password_hash` setting from MongoDB and
@@ -292,7 +296,9 @@ products by ObjectId string.
 
 ## Deploy to Vercel
 
-Production: **https://snscollection.vercel.app** (Vercel project `sns.collection`).
+Production: **https://snscollection.com.bd** (Vercel project `sns.collection`).
+The old `https://snscollection.vercel.app` address 301-redirects to the custom
+domain (see `next.config.ts`).
 
 1. **Create the database.** In MongoDB Atlas, create a cluster and a database
    user, then copy the `mongodb+srv://...` connection string. The application

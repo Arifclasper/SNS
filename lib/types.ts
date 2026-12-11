@@ -21,6 +21,10 @@ export type Product = {
   slug: string;
   sku: string;
   description: string;
+  /** Optional highlight shown under the price. */
+  notice: string;
+  /** Whether the notice is shown on the product page. */
+  notice_enabled: boolean;
   price: number;
   compare_at_price: number | null;
   category_id: string;
@@ -88,6 +92,18 @@ export type Order = {
   delivery_zone: string;
   note: string | null;
   status: string;
+  /** cod | bkash | nagad */
+  payment_method: "cod" | "bkash" | "nagad";
+  /** full | booking | null */
+  payment_kind: "full" | "booking" | null;
+  payment_amount: number | null;
+  /** due | pending | paid */
+  payment_status: "due" | "pending" | "paid";
+  payment_ref: string | null;
+  payment_sender: string | null;
+  paid_at: string | null;
+  /** Set when the owner first opens the order in the admin console. */
+  admin_seen_at: string | null;
   subtotal: number;
   shipping: number;
   total: number;
@@ -180,11 +196,21 @@ export type Review = {
   image: string | null;
   /** Up to 4 extra photos shown in the review gallery. */
   images: string[];
-  /** 1 = visible on the homepage, 0 = hidden. */
+  /** Product the review belongs to; null for homepage testimonials. */
+  product_id: string | null;
+  /** Pending reviews wait for the owner to post them. */
+  status: "pending" | "published";
+  /** 1 = visible, 0 = hidden. */
   is_active: number;
   /** Homepage display order. */
   position: number;
   created_at: string;
+};
+
+/** Review row used in the admin console, with its product's name. */
+export type AdminReview = Review & {
+  product_name: string | null;
+  product_slug: string | null;
 };
 
 export type ProductStockOption = {
@@ -235,4 +261,51 @@ export type CartLine = {
   colorId: string | null;
   color: string | null;
   qty: number;
+};
+
+export type CartSuggestion = {
+  id: string;
+  name: string;
+  slug: string;
+  sku: string;
+  price: number;
+  image: string | null;
+  stock: number;
+  low_stock_threshold: number;
+  /** True when the product has no size or colour choices. */
+  can_quick_add: boolean;
+};
+
+/* ------------------------------- notebook ------------------------------- */
+
+export type NotebookEntry = {
+  id: string;
+  /** Asia/Dhaka day key, YYYY-MM-DD. */
+  day: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+};
+
+/* ------------------------------- analytics ------------------------------ */
+
+export type AnalyticsDailyPoint = {
+  day: string;
+  visitors: number;
+  pageViews: number;
+  orders: number;
+};
+
+export type AnalyticsSummary = {
+  visitors: number;
+  pageViews: number;
+  productViews: number;
+  orders: number;
+  /** Orders per 100 visitors for the period. */
+  conversion: number;
+  daily: AnalyticsDailyPoint[];
+  topPages: { path: string; views: number }[];
+  topProducts: { slug: string; name: string | null; views: number }[];
+  sources: { source: string; views: number }[];
+  devices: { device: string; views: number }[];
 };

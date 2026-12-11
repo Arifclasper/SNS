@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { AdminImage } from "@/components/admin/AdminImage";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { VisitorTrendChart } from "@/components/admin/VisitorTrendChart";
 import { CallLink } from "@/components/admin/CallLink";
 import { DeleteLedgerButton } from "@/components/admin/DeleteLedgerButton";
 import { DeleteOrderButton } from "@/components/admin/DeleteOrderButton";
 import { DeleteReceiptButton } from "@/components/admin/DeleteReceiptButton";
 import { WhatsAppButton } from "@/components/admin/WhatsAppButton";
 import { ProductArt } from "@/components/ProductArt";
-import { getDashboard, getSettings } from "@/lib/queries";
+import { getDashboard, getSettings, getVisitorChart } from "@/lib/queries";
+import { unreadMessageCount } from "@/lib/messages";
 import { formatDayKey, ledgerCategoryLabel } from "@/lib/accounts";
 import type { LedgerEntry, ManualReceipt, Order } from "@/lib/types";
 import {
@@ -31,12 +33,19 @@ type DashboardActivity =
 export default async function AdminDashboard({
   searchParams,
 }: {
-  searchParams: Promise<{ deleted?: string; error?: string }>;
+  searchParams: Promise<{
+    deleted?: string;
+    error?: string;
+    chart?: string;
+    chartValue?: string;
+  }>;
 }) {
-  const [data, settings, sp] = await Promise.all([
+  const sp = await searchParams;
+  const [data, settings, chart, unreadMessages] = await Promise.all([
     getDashboard(),
     getSettings(),
-    searchParams,
+    getVisitorChart(sp.chart, sp.chartValue),
+    unreadMessageCount().catch(() => 0),
   ]);
 
   const adminName = settings.admin_name?.trim() || "Owner";
@@ -105,6 +114,27 @@ export default async function AdminDashboard({
       href: "/admin/receipts",
       tone: data.manualOrders > 0 ? "text-brand" : "text-ink",
     },
+    {
+      label: "Visitors today",
+      value: String(data.visitorsToday),
+      hint: "people exploring now",
+      href: "/admin/analytics",
+      tone: data.visitorsToday > 0 ? "text-brand" : "text-ink",
+    },
+    {
+      label: "Pending reviews",
+      value: String(data.pendingReviews),
+      hint: "waiting for approval",
+      href: "/admin/reviews",
+      tone: data.pendingReviews > 0 ? "text-warning" : "text-ink",
+    },
+    {
+      label: "Revenue this month",
+      value: money(data.revenueThisMonth),
+      hint: "website orders",
+      href: "/admin/orders",
+      tone: "text-ink",
+    },
   ];
 
   return (
@@ -125,6 +155,77 @@ export default async function AdminDashboard({
             </Link>
             <Link href="/admin/products/new" className="btn btn-primary btn-sm">
               + New product
+            </Link>
+            <Link
+              href="/admin/notebook"
+              aria-label="Pookie notebook"
+              title="Pookie notebook"
+              className="flex h-8 w-8 items-center justify-center rounded-[6px] border border-line bg-surface text-ink-soft transition-colors hover:border-brand hover:text-brand"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 3.5h11a2 2 0 0 1 2 2V21l-3.2-2-3.3 2-3.3-2L5 21V5.5a2 2 0 0 1 2-2Z" />
+                <path d="M9 8h6M9 12h5" />
+              </svg>
+            </Link>
+            <Link
+              href="/admin/messages"
+              aria-label={`Messages${unreadMessages > 0 ? `, ${unreadMessages} unread` : ""}`}
+              title={`Messages${unreadMessages > 0 ? ` — ${unreadMessages} unread` : ""}`}
+              className="relative flex h-8 w-8 items-center justify-center rounded-[6px] border border-line bg-surface text-ink-soft transition-colors hover:border-brand hover:text-brand"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />
+                <path d="m3 7 9 6 9-6" />
+              </svg>
+              {unreadMessages > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-2.5 w-2.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-75 motion-reduce:animate-none" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-danger" />
+                </span>
+              )}
+            </Link>
+            <Link
+              href="/admin/products/arrange"
+              aria-label="Organize product order"
+              title="Organize product order"
+              className="flex h-8 w-8 items-center justify-center rounded-[6px] border border-line bg-surface text-ink-soft transition-colors hover:border-brand hover:text-brand"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m3 7 3-4 3 4" />
+                <path d="M6 3v18" />
+                <path d="m15 17 3 4 3-4" />
+                <path d="M18 21V3" />
+              </svg>
             </Link>
           </div>
         }
@@ -161,7 +262,7 @@ export default async function AdminDashboard({
         </div>
       </section>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => (
           <Link
             key={stat.label}
@@ -282,6 +383,16 @@ export default async function AdminDashboard({
                               <p className="truncate text-[12px] font-medium text-sky-950">
                                 {order.customer_name}
                               </p>
+                              {order.status === "new" && !order.admin_seen_at && (
+                                <span
+                                  className="relative flex h-2 w-2 shrink-0"
+                                  title="New order — not opened yet"
+                                  aria-label="New order, not opened yet"
+                                >
+                                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-75 motion-reduce:animate-none" />
+                                  <span className="relative inline-flex h-2 w-2 rounded-full bg-danger" />
+                                </span>
+                              )}
                             </div>
                             <p className="mt-0.5 truncate text-[10px] text-sky-800">
                               {order.code} · {formatDate(order.created_at)}
@@ -471,6 +582,8 @@ export default async function AdminDashboard({
           )}
         </section>
       </div>
+
+      <VisitorTrendChart chart={chart} basePath="/admin" compact title="Visitor trend" />
 
       <section className="mt-6 grid gap-4 sm:grid-cols-3">
         {[

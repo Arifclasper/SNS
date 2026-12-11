@@ -9,10 +9,13 @@
   --color-brand-hover: #a82458;
   --color-brand-soft: #fde7f0;
   --color-brand-ink: #4a1730;
+  --color-on-brand: #ffffff;
   --color-accent: #3d6fd6;
   --color-accent-hover: #2f5fc4;
   --color-accent-soft: #e8f0ff;
   --color-accent-ink: #1d3f8f;
+  --color-strong: #2b1622;
+  --color-on-strong: #ffffff;
 
   --color-ink: #2b1622;
   --color-ink-soft: #5c3a4a;
@@ -123,18 +126,28 @@
   }
 
   .btn-primary {
-    background-image: linear-gradient(135deg, #d34079 0%, var(--color-brand) 58%, #ad2359 100%);
-    color: #fff;
-    box-shadow: 0 10px 24px -14px rgb(194 47 104 / 0.7);
+    background-image: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--color-brand) 82%, white) 0%,
+      var(--color-brand) 58%,
+      color-mix(in srgb, var(--color-brand) 78%, black) 100%
+    );
+    color: var(--color-on-brand);
+    box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--color-brand) 65%, transparent);
   }
 
   .btn-primary:hover:not(:disabled) {
-    background-image: linear-gradient(135deg, #d64b83 0%, var(--color-brand-hover) 60%, #941d4b 100%);
-    box-shadow: 0 12px 28px -14px rgb(194 47 104 / 0.8);
+    background-image: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--color-brand-hover) 82%, white) 0%,
+      var(--color-brand-hover) 60%,
+      color-mix(in srgb, var(--color-brand-hover) 74%, black) 100%
+    );
+    box-shadow: 0 12px 28px -14px color-mix(in srgb, var(--color-brand) 75%, transparent);
   }
 
   .btn-secondary {
-    background-color: #fff;
+    background-color: var(--color-surface);
     border-color: var(--color-line-strong);
     color: var(--color-brand-ink);
   }
@@ -182,7 +195,7 @@
     padding-inline: 0.85rem;
     border: 1px solid var(--color-line-strong);
     border-radius: var(--radius-sm);
-    background: #fff;
+    background: var(--color-surface);
     color: var(--color-ink);
     font-size: 14px;
     transition:
@@ -197,7 +210,7 @@
   .input:focus {
     outline: none;
     border-color: var(--color-brand);
-    box-shadow: 0 0 0 3px rgb(194 47 104 / 0.14);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand) 18%, transparent);
   }
 
   .input[aria-invalid="true"] {
@@ -219,10 +232,10 @@
   }
 
   .card {
-    background: #fff;
+    background: var(--color-surface);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-md);
-    box-shadow: 0 18px 40px -34px rgb(92 58 74 / 0.4);
+    box-shadow: 0 18px 40px -34px color-mix(in srgb, var(--color-ink) 32%, transparent);
   }
 
   .pill {
@@ -285,38 +298,83 @@
   }
 
   .announcement-bar {
-    background-image: linear-gradient(90deg, #c22f68 0%, #9d5bd2 52%, #3d6fd6 100%);
-    color: #fff;
+    background-image: linear-gradient(
+      90deg,
+      var(--color-brand) 0%,
+      color-mix(in srgb, var(--color-brand) 45%, var(--color-accent)) 52%,
+      var(--color-accent) 100%
+    );
+    color: var(--color-on-brand);
   }
 
   .watercolor-band {
     background-color: var(--color-surface);
     background-image:
-      radial-gradient(circle at 18% 24%, rgb(194 47 104 / 0.16) 0 2px, transparent 2.8px),
-      radial-gradient(circle at 27% 13%, rgb(61 111 214 / 0.14) 0 1.6px, transparent 2.4px),
-      radial-gradient(circle at 11% 42%, rgb(157 91 210 / 0.14) 0 2px, transparent 2.8px),
-      radial-gradient(circle at 88% 31%, rgb(194 47 104 / 0.12) 0 1.8px, transparent 2.6px),
-      radial-gradient(circle at 76% 16%, rgb(61 111 214 / 0.12) 0 2.2px, transparent 3px),
-      radial-gradient(58rem 30rem at 6% -12%, rgb(251 207 232 / 0.85), transparent 62%),
-      radial-gradient(46rem 26rem at 52% -18%, rgb(233 213 255 / 0.6), transparent 64%),
-      radial-gradient(52rem 28rem at 98% 2%, rgb(219 234 254 / 0.85), transparent 60%);
+      radial-gradient(circle at 18% 24%, color-mix(in srgb, var(--color-brand) 16%, transparent) 0 2px, transparent 2.8px),
+      radial-gradient(circle at 27% 13%, color-mix(in srgb, var(--color-accent) 14%, transparent) 0 1.6px, transparent 2.4px),
+      radial-gradient(circle at 11% 42%, color-mix(in srgb, var(--color-brand) 12%, transparent) 0 2px, transparent 2.8px),
+      radial-gradient(circle at 88% 31%, color-mix(in srgb, var(--color-brand) 12%, transparent) 0 1.8px, transparent 2.6px),
+      radial-gradient(circle at 76% 16%, color-mix(in srgb, var(--color-accent) 12%, transparent) 0 2.2px, transparent 3px),
+      radial-gradient(58rem 30rem at 6% -12%, color-mix(in srgb, var(--color-brand) 18%, var(--color-surface)), transparent 62%),
+      radial-gradient(46rem 26rem at 52% -18%, color-mix(in srgb, var(--color-accent) 14%, var(--color-surface)), transparent 64%),
+      radial-gradient(52rem 28rem at 98% 2%, color-mix(in srgb, var(--color-accent) 12%, var(--color-surface)), transparent 60%);
+  }
+
+  @media (max-width: 640px) {
+    .watercolor-band {
+      background-image:
+        radial-gradient(40rem 24rem at 8% -10%, color-mix(in srgb, var(--color-brand) 16%, var(--color-surface)), transparent 64%),
+        radial-gradient(36rem 20rem at 100% 0%, color-mix(in srgb, var(--color-accent) 12%, var(--color-surface)), transparent 62%);
+    }
+
+    .hero-watermark-band {
+      background-image: none;
+    }
   }
 
   /* ----------------------------- admin theme ----------------------------- */
 
   .admin-app {
-    background:
+    background-color: var(--color-raised);
+    background-image: var(
+      --admin-page-bg,
       radial-gradient(60rem 34rem at 88% -10%, rgb(253 231 240 / 0.65), transparent 60%),
       radial-gradient(42rem 26rem at 4% 4%, rgb(255 246 250 / 0.9), transparent 62%),
-      var(--color-raised);
+      linear-gradient(160deg, #fffdfd 0%, #fff6fa 100%)
+    );
+    background-attachment: fixed;
   }
 
   .admin-sidebar {
     position: relative;
     overflow: hidden;
-    background:
-      radial-gradient(24rem 18rem at 12% 0%, rgb(253 231 240 / 0.9), transparent 68%),
-      linear-gradient(180deg, #fffdfd 0%, #fff6fa 52%, #fde7f0 100%);
+    background-color: var(--color-surface);
+    background-image:
+      linear-gradient(var(--admin-gif-overlay, transparent), var(--admin-gif-overlay, transparent)),
+      var(--admin-header-gif, none),
+      var(
+        --admin-sidebar-bg,
+        radial-gradient(24rem 18rem at 12% 0%, rgb(253 231 240 / 0.9), transparent 68%),
+        linear-gradient(180deg, #fffdfd 0%, #fff6fa 52%, #fde7f0 100%)
+      );
+    background-size: cover, cover, auto;
+    background-position: center;
+  }
+
+  .admin-sidebar-invert {
+    --color-ink: #f8f1e8;
+    --color-ink-soft: #dccdbc;
+    --color-muted: #b9a796;
+    --color-line: rgb(255 255 255 / 0.14);
+    --color-line-strong: rgb(255 255 255 / 0.24);
+    --color-surface: rgb(255 255 255 / 0.06);
+    --color-raised: rgb(255 255 255 / 0.1);
+    --color-sunken: rgb(0 0 0 / 0.18);
+    --color-brand: var(--admin-sidebar-brand, #f7d7ff);
+    --color-brand-hover: var(--admin-sidebar-brand-hover, #ffffff);
+    --color-brand-soft: color-mix(in srgb, var(--color-brand) 26%, transparent);
+    --color-brand-ink: #fff8ee;
+    color-scheme: dark;
   }
 
   .admin-sidebar > * {
@@ -370,9 +428,24 @@
   }
 
   .admin-topbar {
-    background: rgb(255 253 253 / 0.88);
+    background-color: var(--admin-topbar-bg, rgb(255 253 253 / 0.9));
+    background-image:
+      linear-gradient(var(--admin-gif-overlay, transparent), var(--admin-gif-overlay, transparent)),
+      var(--admin-header-gif, none);
+    background-size: cover, cover;
+    background-position: center;
     border-bottom-color: var(--color-line-strong);
     box-shadow: 0 14px 30px -28px rgb(92 58 74 / 0.45);
+  }
+
+  .admin-topbar-invert {
+    --color-ink: #ffffff;
+    --color-ink-soft: #f2e9df;
+    --color-muted: rgb(255 255 255 / 0.72);
+    --color-line: rgb(255 255 255 / 0.16);
+    --color-line-strong: rgb(255 255 255 / 0.26);
+    --color-brand: var(--admin-sidebar-brand, #ffffff);
+    --color-brand-hover: var(--admin-sidebar-brand-hover, #ffffff);
   }
 
   .admin-app .card {
@@ -476,6 +549,11 @@
     scrollbar-width: none;
   }
 
+  .cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 700px;
+  }
+
   .splash-bg {
     position: relative;
     isolation: isolate;
@@ -497,7 +575,7 @@
     height: 38rem;
     left: -14rem;
     top: -16rem;
-    background: radial-gradient(circle, rgb(244 114 182 / 0.3), transparent 68%);
+    background: radial-gradient(circle, color-mix(in srgb, var(--color-brand) 25%, transparent), transparent 68%);
   }
 
   .splash-bg::after {
@@ -505,15 +583,15 @@
     height: 34rem;
     right: -12rem;
     bottom: -18rem;
-    background: radial-gradient(circle, rgb(96 165 250 / 0.26), transparent 68%);
+    background: radial-gradient(circle, color-mix(in srgb, var(--color-accent) 22%, transparent), transparent 68%);
   }
 
   .splash-bg-dark::before {
-    background: radial-gradient(circle, rgb(236 72 153 / 0.22), transparent 68%);
+    background: radial-gradient(circle, color-mix(in srgb, var(--color-brand) 20%, transparent), transparent 68%);
   }
 
   .splash-bg-dark::after {
-    background: radial-gradient(circle, rgb(79 125 224 / 0.24), transparent 68%);
+    background: radial-gradient(circle, color-mix(in srgb, var(--color-accent) 20%, transparent), transparent 68%);
   }
 
   /*
@@ -524,8 +602,29 @@
    */
   .hero-watermark-band {
     background-image:
-      radial-gradient(58rem 30rem at 6% -12%, rgb(255 255 255 / 0.7), transparent 62%),
-      radial-gradient(52rem 28rem at 98% 2%, rgb(239 246 255 / 0.55), transparent 60%);
+      radial-gradient(58rem 30rem at 6% -12%, color-mix(in srgb, var(--color-surface) 72%, transparent), transparent 62%),
+      radial-gradient(52rem 28rem at 98% 2%, color-mix(in srgb, var(--color-surface) 58%, transparent), transparent 60%);
+  }
+
+  .hero-watermark-layer {
+    animation: hero-watermark-float 18s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+
+  @keyframes hero-watermark-float {
+    from {
+      transform: translate3d(-0.6%, -0.8%, 0) scale(1.02);
+    }
+    to {
+      transform: translate3d(0.6%, 0.8%, 0) scale(1.05);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-watermark-layer {
+      animation: none;
+      will-change: auto;
+    }
   }
 
   .font-script {
@@ -655,6 +754,173 @@
       padding-right: 0;
       white-space: normal;
     }
+  }
+
+  /* ------------------------------ payment splash ------------------------------ */
+
+  .payment-splash {
+    background-color: var(--color-surface);
+    background-image:
+      radial-gradient(24rem 12rem at 8% -20%, color-mix(in srgb, var(--color-brand) 20%, transparent), transparent 70%),
+      radial-gradient(20rem 10rem at 100% 0%, color-mix(in srgb, var(--color-accent) 18%, transparent), transparent 70%),
+      linear-gradient(
+        100deg,
+        color-mix(in srgb, var(--color-brand) 9%, var(--color-surface)),
+        color-mix(in srgb, var(--color-accent) 9%, var(--color-surface))
+      );
+    color: var(--color-ink);
+    box-shadow: 0 22px 46px -34px color-mix(in srgb, var(--color-brand) 45%, transparent);
+  }
+
+  /* -------------------------------- cart glow -------------------------------- */
+
+  .cart-filled {
+    background-image: linear-gradient(
+      120deg,
+      color-mix(in srgb, var(--color-brand) 12%, var(--color-surface)),
+      color-mix(in srgb, var(--color-accent) 12%, var(--color-surface))
+    );
+    border: 1px solid color-mix(in srgb, var(--color-brand) 22%, var(--color-line));
+  }
+
+  .cart-filled:hover {
+    filter: brightness(1.03);
+  }
+
+  .cart-badge-shake {
+    animation: cart-badge-shake 3s ease-in-out infinite;
+    transform-origin: 50% 60%;
+  }
+
+  /* --------------------------- order/step animations ------------------------- */
+
+  .order-splash {
+    position: relative;
+  }
+
+  .order-splash::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    height: 8px;
+    width: 8px;
+    border-radius: 999px;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand) 45%, transparent);
+    animation: order-splash 0.9s ease-out 1;
+    pointer-events: none;
+  }
+
+  @keyframes order-splash {
+    to {
+      box-shadow: 0 0 0 26px transparent;
+      opacity: 0;
+    }
+  }
+
+  .pay-cta-blink {
+    animation: pay-cta-blink 1.8s ease-in-out infinite;
+  }
+
+  @keyframes pay-cta-blink {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand) 0%, transparent);
+    }
+    50% {
+      box-shadow: 0 0 0 7px color-mix(in srgb, var(--color-brand) 18%, transparent);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .order-splash::after,
+    .pay-cta-blink {
+      animation: none;
+    }
+  }
+
+  @keyframes cart-badge-shake {
+    0%,
+    9%,
+    100% {
+      transform: rotate(0deg) translateY(0);
+    }
+    2% {
+      transform: rotate(-9deg) translateY(-1px);
+    }
+    4% {
+      transform: rotate(8deg) translateY(1px);
+    }
+    6% {
+      transform: rotate(-5deg) translateY(0);
+    }
+    8% {
+      transform: rotate(3deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cart-badge-shake {
+      animation: none;
+    }
+  }
+
+  /* -------------------------------- fire admin ------------------------------- */
+
+  .admin-fire {
+    background:
+      radial-gradient(48rem 28rem at 88% -10%, rgb(255 122 60 / 0.22), transparent 62%),
+      radial-gradient(40rem 24rem at 4% 6%, rgb(255 46 99 / 0.14), transparent 64%),
+      linear-gradient(180deg, #fff5f1 0%, #ffecef 46%, #ffe1d3 100%);
+  }
+
+  .admin-fire .admin-sidebar {
+    background:
+      radial-gradient(24rem 18rem at 12% 0%, rgb(255 145 90 / 0.5), transparent 68%),
+      linear-gradient(180deg, #fff2ed 0%, #ffe2e6 52%, #ffd7c5 100%);
+  }
+
+  .admin-fire .admin-monogram {
+    background: linear-gradient(140deg, #ff8a3d, #ff2e63 58%, #c2185b);
+  }
+
+  .admin-fire .admin-topbar {
+    background: rgb(255 246 240 / 0.92);
+  }
+
+  .admin-fire .card {
+    border-color: color-mix(in srgb, #ff6b35 20%, var(--color-line));
+    box-shadow: 0 20px 44px -34px rgb(255 80 60 / 0.45);
+  }
+
+  .admin-fire .admin-stat:hover {
+    border-color: color-mix(in srgb, #ff6b35 40%, var(--color-line));
+  }
+
+  .admin-fire .admin-fire-badge {
+    background-image: linear-gradient(120deg, #ff8a3d, #ff2e63);
+    color: #fff;
+  }
+
+  /* ------------------------------ pookie notebook ---------------------------- */
+
+  .pookie-paper {
+    background-color: color-mix(in srgb, var(--color-brand-soft) 38%, var(--color-surface));
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0 31px,
+      color-mix(in srgb, var(--color-line) 70%, transparent) 31px 32px
+    );
+    background-position: 0 9px;
+    border: 1px solid var(--color-line);
+    border-radius: 18px;
+    box-shadow: 0 24px 50px -40px color-mix(in srgb, var(--color-brand) 45%, transparent);
+  }
+
+  .pookie-title {
+    font-family: var(--font-brand-serif);
+    font-style: italic;
   }
 
   @keyframes sns-fade-in {

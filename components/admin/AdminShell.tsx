@@ -2,14 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { logoutAction } from "@/app/admin/actions";
 import { AdminImage } from "@/components/admin/AdminImage";
 import { STORE_NAME, STORE_SHORT_NAME } from "@/lib/config";
+import {
+  adminThemeLook,
+  getAdminTheme,
+  type AdminThemeGif,
+} from "@/lib/admin-theme";
 
 const NAV = [
   { href: "/admin", label: "Dashboard", icon: "grid", exact: true },
+  { href: "/admin/analytics", label: "Visitors", icon: "chart" },
   { href: "/admin/homepage", label: "Homepage", icon: "image" },
+  { href: "/admin/promotions", label: "Promotions", icon: "flame" },
+  { href: "/admin/appearance", label: "Appearance", icon: "palette" },
   { href: "/admin/categories", label: "Categories", icon: "tree" },
   { href: "/admin/products", label: "Products", icon: "box" },
   { href: "/admin/stock", label: "Stock", icon: "stack" },
@@ -18,6 +26,7 @@ const NAV = [
   { href: "/admin/receipts", label: "Receipts", icon: "receipt" },
   { href: "/admin/accounts", label: "Accounts", icon: "money" },
   { href: "/admin/reviews", label: "Reviews", icon: "star" },
+  { href: "/admin/notebook", label: "Pookie notebook", icon: "notebook" },
   { href: "/admin/settings", label: "Settings", icon: "gear" },
 ];
 
@@ -100,6 +109,35 @@ function Icon({ name }: { name: string }) {
           <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" />
         </svg>
       );
+    case "chart":
+      return (
+        <svg {...common}>
+          <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+        </svg>
+      );
+    case "palette":
+      return (
+        <svg {...common}>
+          <path d="M12 3a9 9 0 1 0 0 18h1.5a1.8 1.8 0 0 0 0-3.6H12a1.5 1.5 0 0 1 0-3h3.5A4.5 4.5 0 0 0 20 9.9 7.5 7.5 0 0 0 12 3Z" />
+          <circle cx="7.5" cy="11" r="1" />
+          <circle cx="9.5" cy="7" r="1" />
+          <circle cx="14" cy="6.5" r="1" />
+          <circle cx="17.5" cy="9" r="1" />
+        </svg>
+      );
+    case "flame":
+      return (
+        <svg {...common}>
+          <path d="M12 22c4 0 7-2.7 7-6.7 0-2.8-1.7-5.1-3.8-7.3-.6 1.5-1.6 2.5-2.7 2.5-.8-2-2.2-3.7-4-4.5.2 3-1.5 4.6-2.7 6.2A8.4 8.4 0 0 0 5 15.3C5 19.3 8 22 12 22Z" />
+        </svg>
+      );
+    case "notebook":
+      return (
+        <svg {...common}>
+          <path d="M5 3.5h11a2 2 0 0 1 2 2V21l-3.2-2-3.3 2-3.3-2L5 21V5.5a2 2 0 0 1 2-2Z" />
+          <path d="M9 8h6M9 12h5" />
+        </svg>
+      );
     case "message":
       return (
         <svg {...common}>
@@ -124,6 +162,9 @@ export function AdminShell({
   storeLogo,
   storeName,
   unreadMessages = 0,
+  hotMode = false,
+  adminThemeId = "rose",
+  adminGif = null,
 }: {
   children: React.ReactNode;
   adminName?: string;
@@ -131,6 +172,9 @@ export function AdminShell({
   storeLogo?: string;
   storeName?: string;
   unreadMessages?: number;
+  hotMode?: boolean;
+  adminThemeId?: string;
+  adminGif?: AdminThemeGif | null;
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -140,6 +184,10 @@ export function AdminShell({
   const logo = storeLogo?.trim() || "";
   const topbarStoreName = storeName?.trim() || STORE_NAME;
   const shortStoreName = topbarStoreName.split(/\s+/)[0] || STORE_SHORT_NAME;
+  const theme = getAdminTheme(adminThemeId);
+  const look = adminThemeLook(adminThemeId, adminGif);
+  const sidebarInvert = look.sidebarInvert;
+  const topbarInvert = look.topbarInvert;
 
   const isActive = (item: (typeof NAV)[number]) =>
     item.exact ? pathname === item.href : pathname.startsWith(item.href);
@@ -157,12 +205,17 @@ export function AdminShell({
             }
           />
           <span className="flex flex-col leading-none">
-            <span className="font-script text-[26px] leading-[0.8] text-brand">
+            <span className="font-script text-[32px] leading-[0.8] text-brand">
               {shortStoreName}
             </span>
-            <span className="mt-1 text-[8px] font-semibold uppercase tracking-[0.22em] text-muted">
-              Owner console
+            <span className="font-brand-serif -mt-0.5 text-[18px] font-medium italic leading-tight text-muted">
+              collection
             </span>
+            {hotMode && (
+              <span className="admin-fire-badge mt-1.5 inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[8px] font-bold uppercase tracking-[0.16em]">
+                Hot mode
+              </span>
+            )}
           </span>
         </Link>
       </div>
@@ -182,21 +235,27 @@ export function AdminShell({
                   className={`admin-nav-link flex items-center gap-3 rounded-[10px] px-2.5 py-2 text-[13px] font-medium transition-all ${
                     active
                       ? "admin-nav-active bg-brand-soft text-brand-ink shadow-[0_10px_24px_-20px_rgba(194,47,104,0.65)]"
-                      : "text-ink-soft hover:bg-white/70 hover:text-ink"
+                      : sidebarInvert
+                        ? "text-white/75 hover:bg-white/10 hover:text-white"
+                        : "text-ink-soft hover:bg-white/70 hover:text-ink"
                   }`}
                 >
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
                       active
-                        ? "bg-white text-brand shadow-sm ring-1 ring-line"
-                        : "bg-white/60 text-muted"
+                        ? sidebarInvert
+                          ? "bg-white/15 text-brand-ink"
+                          : "bg-white text-brand shadow-sm ring-1 ring-line"
+                        : sidebarInvert
+                          ? "bg-white/10 text-white/65"
+                          : "bg-white/60 text-muted"
                     }`}
                   >
                     <Icon name={item.icon} />
                   </span>
                   {item.label}
                   {item.href === "/admin/messages" && unreadMessages > 0 && (
-                    <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white">
+                    <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-on-brand">
                       {unreadMessages > 99 ? "99+" : unreadMessages}
                     </span>
                   )}
@@ -209,7 +268,7 @@ export function AdminShell({
 
       <div className="border-t border-line p-3">
         <div className="mb-2 flex items-center gap-2.5 rounded-[10px] px-2.5 py-2">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-ink text-[12px] font-semibold text-white ring-1 ring-line">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-strong text-[12px] font-semibold text-on-strong ring-1 ring-line">
             <AdminImage
               src={adminAvatar}
               fallbackSrc={logo}
@@ -253,27 +312,44 @@ export function AdminShell({
   );
 
   return (
-    <div className="admin-app min-h-screen bg-raised">
-      <aside className="admin-sidebar fixed inset-y-0 left-0 z-30 hidden w-[236px] border-r border-line bg-surface lg:block">
+    <div
+      className={`admin-app min-h-screen bg-raised admin-theme-${theme.id}`}
+      style={look.style as CSSProperties}
+    >
+      <aside
+        className={`admin-sidebar fixed inset-y-0 left-0 z-30 hidden w-[236px] border-r border-line bg-surface lg:block ${
+          sidebarInvert ? "admin-sidebar-invert" : ""
+        }`}
+      >
         {sidebar}
       </aside>
 
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
-          <aside className="admin-sidebar absolute inset-y-0 left-0 w-[260px] bg-surface shadow-xl">
+          <aside
+            className={`admin-sidebar absolute inset-y-0 left-0 w-[260px] bg-surface shadow-xl ${
+              sidebarInvert ? "admin-sidebar-invert" : ""
+            }`}
+          >
             {sidebar}
           </aside>
         </div>
       )}
 
       <div className="lg:pl-[236px]">
-        <header className="admin-topbar sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface/95 px-4 backdrop-blur lg:px-8">
-          <div className="flex items-center gap-2 lg:hidden">
+        <header
+          className={`admin-topbar sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line px-4 backdrop-blur lg:px-8 ${
+            topbarInvert ? "admin-topbar-invert" : ""
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2 lg:hidden">
             <button
               type="button"
               onClick={() => setOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-[6px] text-ink hover:bg-raised"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] text-ink ${
+                topbarInvert ? "hover:bg-white/10" : "hover:bg-raised"
+              }`}
               aria-label="Open menu"
             >
               <span className="flex w-4 flex-col gap-1">
@@ -282,17 +358,29 @@ export function AdminShell({
                 <span className="h-[1.5px] w-full bg-current" />
               </span>
             </button>
-            <Link href="/admin" aria-label={topbarStoreName} className="flex shrink-0 items-center">
+            <Link
+              href="/admin"
+              aria-label={topbarStoreName}
+              className="flex min-w-0 items-center gap-2"
+            >
               <AdminImage
                 src={logo}
                 alt={topbarStoreName}
-                className="h-8 w-8 rounded-full object-cover ring-1 ring-line"
+                className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-line"
                 fallback={
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-[13px] font-semibold text-white">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-strong text-[13px] font-semibold text-on-strong">
                     {shortStoreName.slice(0, 1)}
                   </span>
                 }
               />
+              <span className="flex min-w-0 flex-col leading-none">
+                <span className="font-script text-[22px] leading-[0.8] text-brand">
+                  {shortStoreName}
+                </span>
+                <span className="font-brand-serif -mt-0.5 truncate text-[12px] font-medium italic leading-tight text-muted">
+                  collection
+                </span>
+              </span>
             </Link>
           </div>
 
@@ -300,12 +388,16 @@ export function AdminShell({
             {topbarStoreName} · owner console
           </p>
 
-          <div className="flex items-center gap-3">
-            <Link href="/" target="_blank" className="text-[12px] text-muted hover:text-ink">
+          <div className="flex shrink-0 items-center gap-3">
+            <Link
+              href="/"
+              target="_blank"
+              className="hidden text-[12px] text-muted hover:text-ink sm:inline"
+            >
               View store ↗
             </Link>
             <span className="flex items-center gap-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-ink text-[11px] font-semibold text-white ring-1 ring-line">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-strong text-[11px] font-semibold text-on-strong ring-1 ring-line">
                 <AdminImage
                   src={adminAvatar}
                   fallbackSrc={logo}

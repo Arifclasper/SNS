@@ -3,10 +3,15 @@ import { notFound } from "next/navigation";
 import { CallLink } from "@/components/admin/CallLink";
 import { DeleteOrderButton } from "@/components/admin/DeleteOrderButton";
 import { DownloadReceiptOnLoad } from "@/components/admin/DownloadReceiptOnLoad";
+import { MarkOrderSeen } from "@/components/admin/MarkOrderSeen";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { WhatsAppButton } from "@/components/admin/WhatsAppButton";
 import { getOrderById, getOrderItems } from "@/lib/queries";
-import { saveOrderTracking, updateOrderStatus } from "@/app/admin/actions";
+import {
+  saveOrderTracking,
+  setOrderPaymentStatus,
+  updateOrderStatus,
+} from "@/app/admin/actions";
 import {
   formatDateTime,
   money,
@@ -18,12 +23,41 @@ import { COURIERS } from "@/lib/config";
 
 export const metadata = { title: "Order" };
 
+const PAYMENT_METHOD_LABEL: Record<string, string> = {
+  cod: "Cash on delivery",
+  bkash: "bKash",
+  nagad: "Nagad",
+};
+
+const PAYMENT_KIND_LABEL: Record<string, string> = {
+  full: "Full payment",
+  booking: "Booking money",
+};
+
+const PAYMENT_STATUS_LABEL: Record<string, string> = {
+  paid: "Paid",
+  pending: "Pending verification",
+  due: "Unpaid",
+};
+
+const PAYMENT_STATUS_STYLE: Record<string, string> = {
+  paid: "bg-success-soft text-success",
+  pending: "bg-warning-soft text-warning",
+  due: "bg-raised text-muted",
+};
+
 export default async function OrderDetailPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ updated?: string; saved?: string; print?: string; error?: string }>;
+  searchParams: Promise<{
+    updated?: string;
+    saved?: string;
+    print?: string;
+    error?: string;
+    payment?: string;
+  }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -41,6 +75,7 @@ export default async function OrderDetailPage({
 
   return (
     <>
+      <MarkOrderSeen orderId={order.id} />
       <div className="mb-4 flex items-center gap-3">
         <Link href="/admin/orders" className="text-[12px] text-muted hover:text-ink">
           ← Orders
@@ -126,6 +161,11 @@ export default async function OrderDetailPage({
       {sp.error && (
         <div className="mb-5 rounded-[6px] border border-danger/25 bg-danger-soft px-4 py-3 text-[13px] text-danger">
           {sp.error}
+        </div>
+      )}
+      {sp.payment === "1" && (
+        <div className="mb-5 rounded-[6px] border border-success/25 bg-success-soft px-4 py-3 text-[13px] text-success">
+          Payment status updated.
         </div>
       )}
 
@@ -222,6 +262,83 @@ export default async function OrderDetailPage({
         </div>
 
         <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
+          <section className="card p-5">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-[13px] font-semibold text-ink">Payment</h2>
+              <span className={`pill ${PAYMENT_STATUS_STYLE[order.payment_status]}`}>
+                {PAYMENT_STATUS_LABEL[order.payment_status]}
+              </span>
+            </div>
+            <dl className="mt-3 space-y-2.5 text-[13px]">
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Method</dt>
+                <dd className="font-medium">{PAYMENT_METHOD_LABEL[order.payment_method]}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Kind</dt>
+                <dd className="font-medium">
+                  {order.payment_kind ? PAYMENT_KIND_LABEL[order.payment_kind] : "—"}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Expected / claimed amount</dt>
+                <dd className="font-medium tabular-nums">
+                  {order.payment_amount === null ? "—" : money(order.payment_amount)}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">TrxID</dt>
+                <dd
+                  className={`min-w-0 break-all text-right ${
+                    order.payment_ref ? "font-mono text-[12px] text-ink-soft" : "text-muted"
+                  }`}
+                >
+                  {order.payment_ref || "Not provided"}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted">Sender</dt>
+                <dd
+                  className={`text-right ${
+                    order.payment_sender ? "font-medium tabular-nums" : "text-muted"
+                  }`}
+                >
+                  {order.payment_sender || "Not provided"}
+                </dd>
+              </div>
+              {order.paid_at && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted">Paid at</dt>
+                  <dd className="text-right font-medium tabular-nums">
+                    {formatDateTime(order.paid_at)}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            <form action={setOrderPaymentStatus} className="mt-4">
+              <input type="hidden" name="id" value={order.id} />
+              {order.payment_status === "paid" ? (
+                <button
+                  type="submit"
+                  name="payment_status"
+                  value="due"
+                  className="btn btn-secondary btn-sm"
+                >
+                  Mark as unpaid
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  name="payment_status"
+                  value="paid"
+                  className="btn btn-primary btn-sm"
+                >
+                  Mark payment received
+                </button>
+              )}
+            </form>
+          </section>
+
           <section className="card p-5">
             <h2 className="text-[13px] font-semibold text-ink">Delivery tracking</h2>
             <p className="mt-1 text-[11px] leading-relaxed text-muted">

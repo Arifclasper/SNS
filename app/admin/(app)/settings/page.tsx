@@ -3,11 +3,13 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { CompanySettingsForm } from "@/components/admin/CompanySettingsForm";
 import { SettingsForm } from "@/components/admin/SettingsForm";
 import { ContactSettingsForm } from "@/components/admin/ContactSettingsForm";
+import { FooterSettingsForm } from "@/components/admin/FooterSettingsForm";
 import { AdminProfileForm } from "@/components/admin/AdminProfileForm";
+import { CartSettingsForm } from "@/components/admin/CartSettingsForm";
 import { getSettings } from "@/lib/queries";
 import { CURRENCY_CODE, CURRENCY_SYMBOL, STORE_NAME, STORE_PHONE } from "@/lib/config";
 import { deliveryFees } from "@/lib/delivery";
-import { storeContact } from "@/lib/settings";
+import { cartSuggestionCount, footerContent, storeContact } from "@/lib/settings";
 
 export const metadata = { title: "Settings" };
 
@@ -20,6 +22,7 @@ export default async function SettingsPage({
   const settings = await getSettings();
   const fees = deliveryFees(settings);
   const contact = storeContact(settings);
+  const footer = footerContent(settings);
 
   return (
     <>
@@ -88,6 +91,14 @@ export default async function SettingsPage({
           </section>
 
           <section className="card p-5">
+            <h2 className="text-[13px] font-semibold text-ink">Cart suggestions</h2>
+            <p className="mt-1 mb-4 text-[12px] text-muted">
+              How many products appear in “Add more for you” inside the cart.
+            </p>
+            <CartSettingsForm value={cartSuggestionCount(settings)} />
+          </section>
+
+          <section className="card p-5">
             <h2 className="text-[13px] font-semibold text-ink">
               Contact, social &amp; booking money
             </h2>
@@ -99,12 +110,22 @@ export default async function SettingsPage({
               storePhone={settings.store_phone?.trim() || STORE_PHONE}
               storeAddress={settings.store_address ?? ""}
               bkashNumber={settings.bkash_number ?? ""}
+              nagadNumber={settings.nagad_number ?? ""}
+              onlinePaymentsEnabled={storeContact(settings).onlinePaymentEnabled}
               whatsappNumber={settings.whatsapp_number ?? ""}
               bookingAmount={settings.booking_amount ?? ""}
               facebookUrl={settings.facebook_url ?? ""}
               instagramUrl={settings.instagram_url ?? ""}
               youtubeUrl={settings.youtube_url ?? ""}
             />
+          </section>
+
+          <section className="card p-5">
+            <h2 className="text-[13px] font-semibold text-ink">Footer</h2>
+            <p className="mt-1 mb-4 text-[12px] text-muted">
+              The Help lines and Ordering column shown at the bottom of every storefront page.
+            </p>
+            <FooterSettingsForm values={footer} />
           </section>
         </div>
 

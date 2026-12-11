@@ -14,6 +14,18 @@ import {
 
 export const metadata = { title: "Orders" };
 
+const PAYMENT_STATUS_LABEL: Record<string, string> = {
+  paid: "Paid",
+  pending: "Pending",
+  due: "Unpaid",
+};
+
+const PAYMENT_STATUS_STYLE: Record<string, string> = {
+  paid: "bg-success-soft text-success",
+  pending: "bg-warning-soft text-warning",
+  due: "bg-raised text-muted",
+};
+
 export default async function OrdersPage({
   searchParams,
 }: {
@@ -136,9 +148,16 @@ export default async function OrdersPage({
                       {money(order.total)}
                     </td>
                     <td>
-                      <span className={`pill ${ORDER_STATUS_STYLE[order.status]}`}>
-                        {ORDER_STATUS_LABEL[order.status]}
-                      </span>
+                      <div className="flex flex-col items-start gap-1">
+                        <span className={`pill ${ORDER_STATUS_STYLE[order.status]}`}>
+                          {ORDER_STATUS_LABEL[order.status]}
+                        </span>
+                        {(order.payment_method !== "cod" || order.payment_status !== "due") && (
+                          <span className={`pill ${PAYMENT_STATUS_STYLE[order.payment_status]}`}>
+                            {PAYMENT_STATUS_LABEL[order.payment_status]}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="text-right text-[11px] text-muted">
                       {formatDateTime(order.created_at)}

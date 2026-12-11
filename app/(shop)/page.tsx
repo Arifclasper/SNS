@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { HeroCollage } from "@/components/HeroCollage";
 import { HeroWatermark } from "@/components/HeroWatermark";
+import { LazyReviews } from "@/components/LazyReviews";
 import { ProductCard } from "@/components/ProductCard";
-import { ReviewCarousel } from "@/components/ReviewCarousel";
-import { ReviewGallery } from "@/components/ReviewGallery";
 import { SmartImage } from "@/components/SmartImage";
 import { parseHeroSettings, resolveHero } from "@/lib/hero";
 import { parseHomepageContent } from "@/lib/homepage-content";
+import { STOCK_CLEARANCE_BADGE, parseStockClearance } from "@/lib/promotions";
 import {
   getCategoryTree,
   getNewArrivals,
   getProductsByIds,
+  getProductsForCardsByIds,
   getSettings,
   listActiveReviews,
 } from "@/lib/queries";
@@ -49,6 +50,42 @@ export default async function HomePage() {
     new Map(heroProducts.map((product) => [product.id, product])),
     arrivals,
   );
+
+  const stockClearance = parseStockClearance(settings);
+  const hotProducts = stockClearance.enabled
+    ? await getProductsForCardsByIds(stockClearance.productIds)
+    : [];
+  const hotIds = new Set(hotProducts.map((product) => product.id));
+  const [heroHotProduct, sliderHotProduct] = hotProducts;
+  const hotUpcoming = heroHotProduct
+    ? {
+        image: heroHotProduct.image,
+        title: heroHotProduct.name,
+        href: `/product/${heroHotProduct.slug}`,
+        badge: STOCK_CLEARANCE_BADGE,
+        name: heroHotProduct.name,
+      }
+    : resolvedHero.upcoming;
+  const hotSlides = sliderHotProduct
+    ? [
+        {
+          image: sliderHotProduct.image,
+          title: sliderHotProduct.name,
+          href: `/product/${sliderHotProduct.slug}`,
+          badge: STOCK_CLEARANCE_BADGE,
+          name: sliderHotProduct.name,
+        },
+      ]
+    : resolvedHero.slides;
+
+  const arrivalProducts =
+    stockClearance.enabled && hotProducts.length > 0
+      ? [
+          ...hotProducts,
+          ...arrivals.filter((product) => !hotIds.has(product.id)),
+        ].slice(0, NEW_ARRIVALS_LIMIT)
+      : arrivals.slice(0, NEW_ARRIVALS_LIMIT);
+
   const reviewPhotos = reviews.flatMap((review) =>
     (review.images ?? []).map((src) => ({
       src,
@@ -128,14 +165,14 @@ export default async function HomePage() {
 
           <HeroCollage
             offer={resolvedHero.offer}
-            upcoming={resolvedHero.upcoming}
-            slides={resolvedHero.slides}
+            upcoming={hotUpcoming}
+            slides={hotSlides}
           />
         </div>
       </section>
 
       {/* Categories */}
-      <section className="mx-auto max-w-[1280px] px-5 py-16">
+      <section className="cv-auto mx-auto max-w-[1280px] px-5 py-16">
         <div className="flex items-end justify-between gap-4">
           <div>
             {categoriesSection.eyebrow && (
@@ -197,7 +234,7 @@ export default async function HomePage() {
       </section>
 
       {/* New arrivals */}
-      <section className="border-t border-line bg-raised">
+      <section className="cv-auto border-t border-line bg-raised">
         <div className="mx-auto max-w-[1280px] px-5 py-16">
           <div className="flex items-end justify-between gap-4">
             <div>
@@ -220,8 +257,12 @@ export default async function HomePage() {
           </div>
 
           <div className="mt-8 grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-3 xl:grid-cols-4">
-            {arrivals.slice(0, NEW_ARRIVALS_LIMIT).map((product) => (
-              <ProductCard key={product.id} product={product} />
+            {arrivalProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                hotOffer={hotIds.has(product.id)}
+              />
             ))}
           </div>
         </div>
@@ -229,7 +270,7 @@ export default async function HomePage() {
 
       {/* Promise */}
       {promises.length > 0 && (
-        <section className="mx-auto max-w-[1280px] px-5 py-16">
+        <section className="cv-auto mx-auto max-w-[1280px] px-5 py-16">
           <div className="grid gap-8 sm:grid-cols-3">
             {promises.map((item, index) => (
               <div key={`${item.title}-${index}`} className="border-t-2 border-brand pt-5">
@@ -246,7 +287,7 @@ export default async function HomePage() {
       )}
 
       {reviews.length > 0 && (
-        <section className="border-t border-line bg-raised">
+        <section className="cv-auto border-t border-line bg-raised">
           <div className="mx-auto max-w-[1280px] px-5 py-16">
             <div className="mx-auto max-w-[620px] text-center">
               {reviewsSection.eyebrow && (
@@ -266,20 +307,7 @@ export default async function HomePage() {
               )}
             </div>
 
-            <div className="mt-8">
-              <ReviewCarousel reviews={reviews} />
-            </div>
-
-            {reviewPhotos.length > 0 && (
-              <div className="mt-10">
-                <p className="text-center text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">
-                  Customer photos
-                </p>
-                <div className="mt-4">
-                  <ReviewGallery photos={reviewPhotos} />
-                </div>
-              </div>
-            )}
+            <LazyReviews reviews={reviews} photos={reviewPhotos} />
           </div>
         </section>
       )}

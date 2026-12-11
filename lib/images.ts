@@ -56,7 +56,7 @@ export function cloudinaryImage(
 ): string {
   if (!src) return "";
   const safeWidth = Math.max(48, Math.round(width));
-  return withTransform(src, `f_auto,q_auto,w_${safeWidth},c_limit`);
+  return withTransform(src, `f_auto,q_auto:eco,w_${safeWidth},c_limit`);
 }
 
 /** `srcset` string with one candidate per width. */

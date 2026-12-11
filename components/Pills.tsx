@@ -43,7 +43,7 @@ export function StatusPill({
       : "bg-sunken text-muted";
   return (
     <span className={`pill ${style} ${className}`}>
-      {status === "active" ? "Active" : "Draft"}
+      {status === "active" ? "Active" : "Inactive"}
     </span>
   );
 }

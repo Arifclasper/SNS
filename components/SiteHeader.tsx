@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { STORE_LOGO, STORE_NAME, STORE_SHORT_NAME } from "@/lib/config";
 import { SmartImage } from "./SmartImage";
 import { useCart } from "./CartProvider";
@@ -41,11 +42,65 @@ export function SiteHeader({
 }) {
   const { count, ready } = useCart();
   const [open, setOpen] = useState(false);
+  const [openCategoryId, setOpenCategoryId] = useState<string | null>(null);
+  const pathname = usePathname();
+  const headerRef = useRef<HTMLElement | null>(null);
+  const lastScrollY = useRef(0);
   const hasSocial = Boolean(facebookUrl || instagramUrl || whatsappUrl || youtubeUrl);
   const announcementItems = announcement.filter((item) => item.trim());
 
+  // Close both menus after a route change.
+  useEffect(() => {
+    setOpen(false);
+    setOpenCategoryId(null);
+  }, [pathname]);
+
+  // Close both menus when the user scrolls more than a few pixels.
+  useEffect(() => {
+    lastScrollY.current = window.scrollY;
+
+    const handleScroll = () => {
+      const nextScrollY = window.scrollY;
+      if (Math.abs(nextScrollY - lastScrollY.current) <= 6) return;
+
+      lastScrollY.current = nextScrollY;
+      setOpen(false);
+      setOpenCategoryId(null);
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  // Close both menus with Escape.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+
+      setOpen(false);
+      setOpenCategoryId(null);
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Close both menus when a pointer interaction starts outside the header.
+  useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => {
+      const header = headerRef.current;
+      if (!header || !(event.target instanceof Node) || header.contains(event.target)) return;
+
+      setOpen(false);
+      setOpenCategoryId(null);
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, []);
+
   return (
-    <header className="sticky top-0 z-40">
+    <header ref={headerRef} className="sticky top-0 z-40">
       {announcementItems.length > 0 && (
         <div className="announcement-bar">
           <div className="mx-auto flex min-h-9 max-w-[1280px] flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-4 py-1.5 text-center text-[10px] font-medium leading-snug tracking-[0.08em] uppercase sm:gap-x-2 sm:text-[11px] sm:tracking-[0.12em]">
@@ -72,7 +127,7 @@ export function SiteHeader({
             />
             <span className="flex flex-col leading-none">
               <span className="font-script text-[36px] leading-[0.8] text-brand">{storeShortName}</span>
-              <span className="font-brand-serif -mt-1 text-[16px] font-medium italic leading-tight text-muted">
+              <span className="font-brand-serif -mt-0.5 text-[19px] font-medium italic leading-tight text-muted">
                 collection
               </span>
             </span>
@@ -87,15 +142,39 @@ export function SiteHeader({
             </Link>
 
             {categories.map((cat) => (
-              <div key={cat.id} className="group relative">
+              <div
+                key={cat.id}
+                className="group relative"
+                onPointerEnter={() => setOpenCategoryId(cat.id)}
+                onPointerLeave={() =>
+                  setOpenCategoryId((current) => (current === cat.id ? null : current))
+                }
+                onFocus={() => setOpenCategoryId(cat.id)}
+                onBlur={(event) => {
+                  if (
+                    event.relatedTarget instanceof Node &&
+                    event.currentTarget.contains(event.relatedTarget)
+                  ) {
+                    return;
+                  }
+
+                  setOpenCategoryId((current) => (current === cat.id ? null : current));
+                }}
+              >
                 <Link
                   href={`/category/${cat.slug}`}
+                  aria-haspopup="true"
+                  aria-expanded={openCategoryId === cat.id}
                   className="flex h-[72px] items-center text-[13px] font-medium text-ink-soft transition-colors hover:text-brand"
                 >
                   {cat.name}
                 </Link>
                 {cat.children.length > 0 && (
-                  <div className="invisible absolute left-1/2 top-full w-56 -translate-x-1/2 border border-line bg-surface p-2 opacity-0 shadow-[0_12px_40px_-12px_rgba(14,17,22,0.25)] transition-all duration-150 group-hover:visible group-hover:opacity-100">
+                  <div
+                    className={`absolute left-1/2 top-full w-56 -translate-x-1/2 border border-line bg-surface p-2 shadow-[0_12px_40px_-12px_rgba(14,17,22,0.25)] transition-all duration-150 ${
+                      openCategoryId === cat.id ? "visible opacity-100" : "invisible opacity-0"
+                    }`}
+                  >
                     {cat.children.map((child) => (
                       <Link
                         key={child.id}
@@ -185,7 +264,10 @@ export function SiteHeader({
 
             <Link
               href="/cart"
-              className="relative flex h-10 items-center gap-2 rounded-[6px] px-3 text-[13px] font-medium text-ink transition-colors hover:bg-raised"
+              aria-label={ready ? `Cart, ${count} item${count === 1 ? "" : "s"}` : undefined}
+              className={`relative flex h-10 items-center gap-2 rounded-[6px] px-3 text-[13px] font-medium text-ink transition-colors hover:bg-raised${
+                ready && count > 0 ? " cart-filled" : ""
+              }`}
             >
               <svg
                 width="17"
@@ -204,7 +286,11 @@ export function SiteHeader({
                 <circle cx="18" cy="19.5" r="1.2" />
               </svg>
               <span className="hidden min-[360px]:inline">Cart</span>
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[11px] font-semibold text-white">
+              <span
+                className={`flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[11px] font-semibold text-on-brand${
+                  ready && count > 0 ? " cart-badge-shake" : ""
+                }`}
+              >
                 {ready ? count : 0}
               </span>
             </Link>

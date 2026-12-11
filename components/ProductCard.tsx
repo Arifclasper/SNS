@@ -3,7 +3,13 @@ import type { ProductWithCategory } from "@/lib/types";
 import { discountPercent, money, stockState } from "@/lib/utils";
 import { ProductArt } from "./ProductArt";
 
-export function ProductCard({ product }: { product: ProductWithCategory }) {
+export function ProductCard({
+  product,
+  hotOffer = false,
+}: {
+  product: ProductWithCategory;
+  hotOffer?: boolean;
+}) {
   const off = discountPercent(product.price, product.compare_at_price);
   const stock = stockState(product.stock, product.low_stock_threshold);
 
@@ -19,15 +25,25 @@ export function ProductCard({ product }: { product: ProductWithCategory }) {
         </div>
 
         {off !== null && (
-          <span className="absolute left-3 top-3 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+          <span className="absolute left-3 top-3 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-on-brand shadow-sm">
             −{off}%
           </span>
         )}
 
-        {stock === "out" && (
-          <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-ink">
-            Sold out
-          </span>
+        {(hotOffer || stock === "out") && (
+          <div className="absolute right-3 top-3 flex flex-col items-end gap-1">
+            {hotOffer && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#ff8a3d] via-[#ff5a4f] to-[#ff2e63] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+                <span aria-hidden="true">🔥</span>
+                HOT OFFER
+              </span>
+            )}
+            {stock === "out" && (
+              <span className="whitespace-nowrap rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-strong">
+                Sold out
+              </span>
+            )}
+          </div>
         )}
 
         <div className="absolute inset-x-0 bottom-0 translate-y-full bg-gradient-to-r from-[#d34079] to-[#b82a60] px-4 py-3 text-center transition-transform duration-200 ease-out group-hover:translate-y-0">

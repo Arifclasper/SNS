@@ -494,10 +494,10 @@ export function AddToCart({
             aria-label={`Play product video ${index + 1}`}
             title={`Video ${index + 1}`}
             className={`flex items-center gap-2 rounded-[8px] border px-2 py-1.5 text-left transition ${
-              active ? "border-brand bg-brand-soft" : "border-line-strong bg-white hover:border-brand"
+              active ? "border-brand bg-brand-soft" : "border-line-strong bg-surface hover:border-brand"
             }`}
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[5px] bg-ink text-white">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[5px] bg-strong text-on-strong">
               <svg
                 width="15"
                 height="15"
@@ -557,7 +557,7 @@ export function AddToCart({
               type="button"
               onClick={() => scrollColorRail(-1)}
               aria-label="Scroll colour options left"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-line-strong bg-white text-ink-soft transition hover:border-brand hover:text-brand-ink"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-soft transition hover:border-brand hover:text-brand-ink"
             >
               <svg
                 width="14"
@@ -577,7 +577,7 @@ export function AddToCart({
               type="button"
               onClick={() => scrollColorRail(1)}
               aria-label="Scroll colour options right"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-line-strong bg-white text-ink-soft transition hover:border-brand hover:text-brand-ink"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-soft transition hover:border-brand hover:text-brand-ink"
             >
               <svg
                 width="14"
@@ -624,8 +624,8 @@ export function AddToCart({
                 active
                   ? "border-brand bg-brand-soft"
                   : disabled
-                    ? "border-line-strong bg-white opacity-50"
-                    : "border-line-strong bg-white hover:border-brand"
+                    ? "border-line-strong bg-surface opacity-50"
+                    : "border-line-strong bg-surface hover:border-brand"
               }`}
             >
               <span className="h-9 w-9 shrink-0 overflow-hidden rounded-[5px] border border-line bg-raised">
@@ -667,8 +667,8 @@ export function AddToCart({
               aria-pressed={active}
               className={`btn btn-sm min-w-[48px] ${
                 active
-                  ? "border-brand bg-brand text-white"
-                  : "border border-line-strong bg-white text-ink hover:border-brand hover:text-brand-ink"
+                  ? "border-brand bg-brand text-on-brand"
+                  : "border border-line-strong bg-surface text-ink hover:border-brand hover:text-brand-ink"
               }`}
             >
               {option}

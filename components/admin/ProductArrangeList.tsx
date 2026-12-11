@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { ProductArt } from "@/components/ProductArt";
-import { StatusPill } from "@/components/Pills";
+import { ProductStatusToggle } from "@/components/admin/ProductStatusToggle";
 import { reorderProducts } from "@/app/admin/product-order-actions";
 
 export type ArrangeProduct = {
@@ -121,11 +121,20 @@ export function ProductArrangeList({ products }: { products: ArrangeProduct[] })
                 <p className="text-[11px] text-muted">{item.sku}</p>
               </div>
 
-              <div className="hidden sm:block">
-                <StatusPill status={item.status} />
-              </div>
+              <ProductStatusToggle
+                id={item.id}
+                status={item.status}
+                name={item.name}
+                onStatusChange={(status) =>
+                  setItems((current) =>
+                    current.map((row) =>
+                      row.id === item.id ? { ...row, status } : row,
+                    ),
+                  )
+                }
+              />
 
-              <span className="w-16 shrink-0 text-right text-[11px] tabular-nums text-muted">
+              <span className="hidden w-16 shrink-0 text-right text-[11px] tabular-nums text-muted sm:block">
                 {item.stock} in stock
               </span>
 

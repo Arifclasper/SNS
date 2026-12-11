@@ -1,6 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ADMIN_COOKIE, verifyAdminToken } from "@/lib/jwt";
 
+/** Admin pages that must work without an owner session. */
+const PUBLIC_ADMIN_PATHS = new Set([
+  "/admin/login",
+  "/admin/forgot-password",
+  "/admin/reset-password",
+]);
+
 /**
  * Verifies the admin JWT before any protected page or admin API runs. The
  * layout and server actions still call isAuthed() as defence in depth.
@@ -8,7 +15,7 @@ import { ADMIN_COOKIE, verifyAdminToken } from "@/lib/jwt";
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (pathname === "/admin/login") {
+  if (PUBLIC_ADMIN_PATHS.has(pathname)) {
     return NextResponse.next();
   }
 

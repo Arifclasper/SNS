@@ -9,23 +9,27 @@ export function LoginForm({
   storeName = STORE_NAME,
   storeShortName = STORE_SHORT_NAME,
   changed = false,
+  reset = false,
 }: {
   storeName?: string;
   storeShortName?: string;
   changed?: boolean;
+  reset?: boolean;
 }) {
   const [state, formAction] = useActionState<AdminState, FormData>(loginAction, {});
 
   return (
     <div className="w-full max-w-[380px]">
-      <div className="flex flex-col items-center leading-none">
+      <div className="flex items-center justify-center gap-3 leading-none">
         <span className="sr-only">{storeName}</span>
-        <span className="admin-monogram h-12 w-12 text-[22px]">
+        <span className="admin-monogram h-12 w-12 shrink-0 text-[22px]">
           {storeShortName.slice(0, 1)}
         </span>
-        <span className="mt-3 font-script text-4xl leading-[0.8] text-brand">{storeShortName}</span>
-        <span className="font-brand-serif -mt-1 text-[17px] font-medium italic leading-tight text-muted">
-          collection
+        <span className="flex flex-col leading-none">
+          <span className="font-script text-4xl leading-[0.8] text-brand">{storeShortName}</span>
+          <span className="font-brand-serif -mt-0.5 text-[19px] font-medium italic leading-tight text-muted">
+            collection
+          </span>
         </span>
       </div>
 
@@ -43,6 +47,12 @@ export function LoginForm({
         {changed && (
           <div className="mt-5 rounded-[6px] border border-success/25 bg-success-soft px-3 py-2 text-[12px] text-success">
             Password changed. Sign in with your new password.
+          </div>
+        )}
+
+        {reset && (
+          <div className="mt-5 rounded-[6px] border border-success/25 bg-success-soft px-3 py-2 text-[12px] text-success">
+            Password reset. Sign in with your new password.
           </div>
         )}
 
@@ -67,6 +77,14 @@ export function LoginForm({
               placeholder="••••••••"
               required
             />
+            <div className="mt-1.5 flex justify-end">
+              <Link
+                href="/admin/forgot-password"
+                className="text-[11px] text-muted transition-colors hover:text-ink"
+              >
+                Forgot password?
+              </Link>
+            </div>
           </div>
 
           <button type="submit" className="btn btn-primary w-full">

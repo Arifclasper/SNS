@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { placeOrder, type CheckoutState } from "@/app/(shop)/actions";
 import { BookingReminder } from "./BookingReminder";
@@ -14,11 +15,24 @@ import type { StoreContact } from "@/lib/settings";
 
 const initial: CheckoutState = {};
 
-function SubmitButton() {
+function SubmitButton({ placed }: { placed: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className="btn btn-primary btn-lg w-full" disabled={pending}>
-      {pending ? "Placing order…" : "Place order"}
+    <button
+      type="submit"
+      className={`btn btn-primary btn-lg w-full ${placed ? "order-splash" : ""}`}
+      disabled={pending || placed}
+    >
+      {placed ? (
+        "✓ Order placed"
+      ) : pending ? (
+        "Placing order…"
+      ) : (
+        <>
+          <span className="text-[11px] font-semibold opacity-70">1.</span>
+          Place order
+        </>
+      )}
     </button>
   );
 }
@@ -63,10 +77,28 @@ export function CheckoutForm({
   contact: StoreContact;
 }) {
   const [state, formAction] = useActionState(placeOrder, initial);
-  const { lines, ready, subtotal } = useCart();
+  const { lines, ready, subtotal, clear } = useCart();
   const [zone, setZone] = useState<DeliveryZone>("dhaka");
+  const router = useRouter();
+  const cleared = useRef(false);
 
-  if (ready && lines.length === 0) {
+  useEffect(() => {
+    const token = state.token;
+    if (!state.ok || !token) return;
+
+    if (!cleared.current) {
+      cleared.current = true;
+      clear();
+    }
+
+    const timer = window.setTimeout(() => {
+      router.push(`/order/${encodeURIComponent(token)}?placed=1&pay=1#pay`);
+    }, 1100);
+
+    return () => window.clearTimeout(timer);
+  }, [state.ok, state.token, clear, router]);
+
+  if (ready && lines.length === 0 && !state.ok) {
     return (
       <div className="mx-auto max-w-[560px] px-5 py-20 text-center">
         <h1 className="font-display text-3xl text-ink">Nothing to check out</h1>
@@ -94,7 +126,9 @@ export function CheckoutForm({
 
       <h1 className="mt-4 font-display text-[34px] font-semibold text-ink">Checkout</h1>
       <p className="mt-1 text-[13px] text-muted">
-        Cash on delivery. Send booking money by bKash to confirm your order faster.
+        {contact.onlinePaymentEnabled
+          ? "Cash on delivery. After placing your order you can pay booking money or the full amount by bKash or Nagad."
+          : "Cash on delivery. Pay the courier when your order arrives."}
       </p>
 
       <form action={formAction} className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -165,7 +199,7 @@ export function CheckoutForm({
                         className={`flex cursor-pointer items-center justify-between gap-2 rounded-[8px] border px-3 py-2.5 transition ${
                           active
                             ? "border-brand bg-brand-soft"
-                            : "border-line-strong bg-white hover:border-brand"
+                            : "border-line-strong bg-surface hover:border-brand"
                         }`}
                       >
                         <input
@@ -252,7 +286,7 @@ export function CheckoutForm({
                 >
                   <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[10px] border border-line bg-raised">
                     <ProductArt name={line.name} image={line.image} />
-                    <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold text-white">
+                    <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold text-on-brand">
                       {line.qty}
                     </span>
                   </div>
@@ -310,7 +344,7 @@ export function CheckoutForm({
             </div>
 
             <div className="mt-4">
-              <SubmitButton />
+              <SubmitButton placed={Boolean(state.ok)} />
             </div>
           </div>
         </aside>

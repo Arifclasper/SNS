@@ -3,11 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductCard } from "@/components/ProductCard";
 import { ProductDetail } from "@/components/ProductDetail";
+import { ProductReviews } from "@/components/ProductReviews";
+import { SetWhatsAppProduct } from "@/components/whatsapp/FloatingWhatsApp";
 import {
   getProductBySlug,
   getProductColors,
   getProductVariants,
   getRelatedProducts,
+  listProductReviews,
   listProductSlugs,
 } from "@/lib/queries";
 import { parseSizes } from "@/lib/utils";
@@ -42,14 +45,24 @@ export default async function ProductPage({
 
   if (!product || product.status !== "active") notFound();
 
-  const [related, colors, variants] = await Promise.all([
+  const [related, colors, variants, reviews] = await Promise.all([
     getRelatedProducts(product.id, product.category_id, 4),
     getProductColors(product.id),
     getProductVariants(product.id),
+    listProductReviews(product.id),
   ]);
 
   return (
     <>
+      <SetWhatsAppProduct
+        product={{
+          name: product.name,
+          sku: product.sku,
+          price: product.price,
+          slug: product.slug,
+        }}
+      />
+
       <div className="border-b border-line">
         <div className="mx-auto max-w-[1280px] px-5 py-4">
           <nav className="flex flex-wrap items-center gap-2 text-[12px] text-muted" aria-label="Breadcrumb">
@@ -82,6 +95,8 @@ export default async function ProductPage({
             slug: product.slug,
             sku: product.sku,
             description: product.description,
+            notice: product.notice,
+            notice_enabled: product.notice_enabled,
             price: product.price,
             compare_at_price: product.compare_at_price,
             image: product.image,
@@ -100,8 +115,10 @@ export default async function ProductPage({
           variants={variants}
         />
 
+        <ProductReviews productId={product.id} reviews={reviews} />
+
         {related.length > 0 && (
-          <section className="mt-20 border-t border-line pt-12">
+          <section className="cv-auto mt-20 border-t border-line pt-12">
             <div className="flex items-end justify-between gap-4">
               <h2 className="font-display text-[28px] font-semibold text-ink">
                 You may also like

@@ -33,7 +33,13 @@ function getSpeechSynthesis(): SpeechSynthesis | null {
   return window.speechSynthesis;
 }
 
-function speak(text: string): boolean {
+type SpeechHandlers = {
+  onStart?: () => void;
+  onEnd?: () => void;
+  onError?: () => void;
+};
+
+function speak(text: string, handlers: SpeechHandlers = {}): boolean {
   const synth = getSpeechSynthesis();
   const message = text.trim();
   if (!synth || !message || typeof SpeechSynthesisUtterance === "undefined") {
@@ -51,6 +57,10 @@ function speak(text: string): boolean {
     voices.find((item) => /^en[-_]us$/i.test(item.lang ?? "")) ??
     voices.find((item) => /^en([-_]|$)/i.test(item.lang ?? ""));
   if (voice) utterance.voice = voice;
+
+  utterance.onstart = () => handlers.onStart?.();
+  utterance.onend = () => handlers.onEnd?.();
+  utterance.onerror = () => handlers.onError?.();
 
   synth.speak(utterance);
   return true;
@@ -74,7 +84,11 @@ export function WelcomeAudio({
   loop: boolean;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const voiceRunRef = useRef(0);
   const [muted, setMuted] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
   const mutedRef = useRef(false);
 
   const effectiveMode: "voice" | "music" | null =
@@ -90,12 +104,25 @@ export function WelcomeAudio({
           ? "voice"
           : null;
 
+  const showPlayer =
+    effectiveMode !== null &&
+    !finished &&
+    (isPlaying || muted || !hasStarted);
+
   useEffect(() => {
+    voiceRunRef.current += 1;
+    stopSpeaking();
+    setIsPlaying(false);
+    setFinished(false);
+
     if (!effectiveMode) {
       mutedRef.current = false;
       setMuted(false);
+      setHasStarted(false);
       return;
     }
+
+    setHasStarted(hasPlayed(effectiveMode));
 
     let stored = false;
     try {
@@ -107,6 +134,34 @@ export function WelcomeAudio({
     setMuted(stored);
   }, [effectiveMode]);
 
+  const startVoice = useCallback(() => {
+    const run = voiceRunRef.current + 1;
+    voiceRunRef.current = run;
+
+    const accepted = speak(text, {
+      onStart: () => {
+        if (voiceRunRef.current !== run) return;
+        setIsPlaying(true);
+        setHasStarted(true);
+        setFinished(false);
+      },
+      onEnd: () => {
+        if (voiceRunRef.current !== run) return;
+        setIsPlaying(false);
+        setFinished(true);
+      },
+      onError: () => {
+        if (voiceRunRef.current !== run) return;
+        setIsPlaying(false);
+        setFinished(true);
+      },
+    });
+
+    // Keep the control mounted while the utterance is queued, before onstart fires.
+    if (accepted) setIsPlaying(true);
+    return accepted;
+  }, [text]);
+
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !effectiveMode) return;
@@ -114,13 +169,47 @@ export function WelcomeAudio({
     audio.loop = loop;
   }, [effectiveMode, volume, loop]);
 
+  useEffect(() => {
+    if (effectiveMode !== "music" || !showPlayer) return;
+
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    const handlePlay = () => {
+      setIsPlaying(true);
+      setHasStarted(true);
+      setFinished(false);
+    };
+    const handlePause = () => {
+      setIsPlaying(false);
+    };
+    const handleEnded = () => {
+      setIsPlaying(false);
+      setFinished(true);
+    };
+
+    audio.addEventListener("play", handlePlay);
+    audio.addEventListener("pause", handlePause);
+    audio.addEventListener("ended", handleEnded);
+    if (!audio.paused) setIsPlaying(true);
+
+    return () => {
+      audio.removeEventListener("play", handlePlay);
+      audio.removeEventListener("pause", handlePause);
+      audio.removeEventListener("ended", handleEnded);
+    };
+  }, [effectiveMode, showPlayer]);
+
   const playMusic = useCallback(async () => {
     const audio = audioRef.current;
     if (!audio) return;
+    // Keep the wrapper (and <audio>) mounted while play() is starting/resuming.
+    setIsPlaying(true);
     try {
       if (audio.ended) audio.currentTime = 0;
       await audio.play();
     } catch {
+      setIsPlaying(false);
       /* Autoplay may still be refused; the sound button lets the customer retry. */
     }
   }, []);
@@ -143,7 +232,7 @@ export function WelcomeAudio({
       if (effectiveMode === "music") {
         void playMusic();
       } else {
-        speak(text);
+        startVoice();
       }
     };
 
@@ -153,10 +242,11 @@ export function WelcomeAudio({
       window.removeEventListener("click", onGesture);
       window.removeEventListener("keydown", onGesture);
     };
-  }, [effectiveMode, text, playMusic]);
+  }, [effectiveMode, startVoice, playMusic]);
 
   useEffect(() => {
     return () => {
+      voiceRunRef.current += 1;
       stopSpeaking();
       audioRef.current?.pause();
     };
@@ -174,8 +264,10 @@ export function WelcomeAudio({
     }
 
     if (next) {
+      voiceRunRef.current += 1;
       stopSpeaking();
       audioRef.current?.pause();
+      setIsPlaying(false);
       return;
     }
 
@@ -185,10 +277,10 @@ export function WelcomeAudio({
       return;
     }
 
-    if (speak(text)) markPlayed("voice");
-  }, [effectiveMode, text, playMusic]);
+    if (startVoice()) markPlayed("voice");
+  }, [effectiveMode, startVoice, playMusic]);
 
-  if (!effectiveMode) return null;
+  if (!showPlayer) return null;
 
   return (
     <div data-welcome-audio="true" className="fixed bottom-4 left-4 z-30 print:hidden">

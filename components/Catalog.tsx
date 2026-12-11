@@ -154,7 +154,7 @@ export function Catalog({
                       aria-current={number === page ? "page" : undefined}
                       className={`flex h-9 min-w-9 items-center justify-center rounded-full px-2 text-[13px] font-medium transition-colors ${
                         number === page
-                          ? "bg-brand text-white"
+                          ? "bg-brand text-on-brand"
                           : "text-ink-soft hover:bg-raised"
                       }`}
                     >

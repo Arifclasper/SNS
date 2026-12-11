@@ -16,7 +16,7 @@ export function QuantityStepper({
   const size = compact ? "h-8 w-8 text-sm" : "h-10 w-10 text-base";
 
   return (
-    <div className="inline-flex items-center overflow-hidden rounded-[6px] border border-line-strong bg-white">
+    <div className="inline-flex items-center overflow-hidden rounded-[6px] border border-line-strong bg-surface">
       <button
         type="button"
         className={`${size} flex items-center justify-center text-ink-soft transition-colors hover:bg-raised disabled:opacity-40`}

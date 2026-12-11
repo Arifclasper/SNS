@@ -5,6 +5,7 @@ import { formatDateTime, ORDER_STATUS_LABEL } from "./utils";
 import {
   CURRENCY_ASCII_FALLBACK,
   CURRENCY_SYMBOL,
+  SITE_URL,
   STORE_LOGO,
   STORE_NAME,
   STORE_NUMBER_LOCALE,
@@ -33,7 +34,16 @@ const COLORS = {
   lineStrong: "#e7c3d5",
   white: "#ffffff",
   red: "#c81e3a",
+  redSoft: "#fee2e2",
+  green: "#15803d",
+  greenSoft: "#dcfce7",
+  amber: "#b45309",
+  amberSoft: "#fef3c7",
 };
+
+/** Shared guidance printed next to the order code used on the /track page. */
+const TRACKING_GUIDE =
+  "(Use this code to check your order status on our website.)";
 
 type FontSet = {
   body: string;
@@ -539,24 +549,94 @@ function drawFeatureCard(
   return y + height + 12;
 }
 
+type OrderPaymentNotice = {
+  status: Order["payment_status"];
+  methodLabel: string;
+  amount: number;
+  kind: Order["payment_kind"];
+  total: number;
+};
+
 /**
- * Red "pay after order" callout for customer-facing receipts. The bKash number
- * and booking amount come from settings so the owner can change them once.
+ * Payment callout for customer-facing receipts. Without `details` this keeps
+ * the original red "pay after order" prompt used by manual receipts. Order
+ * receipts pass their payment state so the band can stay calm and accurate:
+ * green once paid, soft brand while due, neutral for cash on delivery.
  */
 function drawPaymentNotice(
   doc: PDFKit.PDFDocument,
   ctx: ReceiptContext,
   y: number,
   reference: string,
+  details?: OrderPaymentNotice,
 ): number {
   const width = ctx.right - ctx.left;
   const padX = 14;
   const padY = 11;
   const innerWidth = width - padX * 2;
-  const message =
+
+  let title = "PAYMENT AFTER ORDER";
+  let message =
     `After placing order, please send money to ${ctx.contact.bkashDisplay} ` +
     `${ctx.money(ctx.contact.bookingAmount)} with the order number ${reference} ` +
     "for confirming the order.";
+  let fill = COLORS.red;
+  let titleColor = COLORS.white;
+  let bodyColor = COLORS.white;
+
+  if (details) {
+    const kindSuffix =
+      details.kind === "full"
+        ? " (full payment)"
+        : details.kind === "booking"
+          ? " (booking money)"
+          : "";
+
+    if (details.status === "paid") {
+      title = "PAYMENT RECEIVED";
+      message = `Payment received — thank you. ${details.methodLabel} · ${ctx.money(
+        details.amount,
+      )}${kindSuffix}.`;
+      fill = COLORS.greenSoft;
+      titleColor = COLORS.green;
+      bodyColor = COLORS.ink;
+    } else if (details.status === "pending") {
+      title = "PAYMENT AWAITING VERIFICATION";
+      message = `Payment submitted — awaiting verification. ${
+        details.methodLabel
+      } · ${ctx.money(details.amount)}${kindSuffix}.`;
+      fill = COLORS.amberSoft;
+      titleColor = COLORS.amber;
+      bodyColor = COLORS.ink;
+    } else if (ctx.contact.onlinePaymentEnabled) {
+      const methods = [
+        `bKash ${ctx.contact.bkashDisplay}`,
+        ctx.contact.nagad ? `Nagad ${ctx.contact.nagadDisplay}` : "",
+      ].filter(Boolean);
+
+      if (methods.length > 0) {
+        message =
+          `Send the booking money ${ctx.money(ctx.contact.bookingAmount)} to ` +
+          `${methods.join(" or ")} with order ${reference} to confirm. ` +
+          "Or pay the full amount from your order page.";
+        fill = COLORS.brandSoft;
+        titleColor = COLORS.brandDark;
+        bodyColor = COLORS.ink;
+      } else {
+        title = "CASH ON DELIVERY";
+        message = `Please pay ${ctx.money(details.total)} in cash when your order arrives.`;
+        fill = COLORS.cream;
+        titleColor = COLORS.muted;
+        bodyColor = COLORS.ink;
+      }
+    } else {
+      title = "CASH ON DELIVERY";
+      message = `Please pay ${ctx.money(details.total)} in cash when your order arrives.`;
+      fill = COLORS.cream;
+      titleColor = COLORS.muted;
+      bodyColor = COLORS.ink;
+    }
+  }
 
   doc.font(ctx.fonts.strong).fontSize(9.5);
   const messageHeight = doc.heightOfString(message, {
@@ -565,20 +645,20 @@ function drawPaymentNotice(
   });
   const height = padY + 14 + messageHeight + padY;
 
-  doc.roundedRect(ctx.left, y, width, height, 8).fillColor(COLORS.red).fill();
+  doc.roundedRect(ctx.left, y, width, height, 8).fillColor(fill).fill();
 
   doc
     .font(ctx.fonts.strong)
     .fontSize(7.5)
-    .fillColor(COLORS.white)
-    .text("PAYMENT AFTER ORDER", ctx.left + padX, y + padY, {
+    .fillColor(titleColor)
+    .text(title, ctx.left + padX, y + padY, {
       width: innerWidth,
       characterSpacing: 1.2,
     });
   doc
     .font(ctx.fonts.strong)
     .fontSize(9.5)
-    .fillColor(COLORS.white)
+    .fillColor(bodyColor)
     .text(message, ctx.left + padX, y + padY + 14, {
       width: innerWidth,
       lineGap: 1.5,
@@ -645,12 +725,33 @@ export async function renderOrderReceipt({
     (doc, ctx) => {
       drawTopAccent(doc);
 
+      const paid = order.payment_status === "paid";
+      const methodLabel =
+        order.payment_method === "bkash"
+          ? "bKash"
+          : order.payment_method === "nagad"
+            ? "Nagad"
+            : "Cash on delivery";
+      const kindLabel =
+        order.payment_kind === "full"
+          ? "full"
+          : order.payment_kind === "booking"
+            ? "booking"
+            : null;
+      const paymentStatusLabel = paid
+        ? "Paid"
+        : order.payment_status === "pending"
+          ? "Awaiting verification"
+          : "Unpaid";
+      const paymentLine = `${methodLabel} · ${paymentStatusLabel}`;
+      const noticeAmount = order.payment_amount ?? order.total;
+
       const trackingNo = order.tracking_id?.trim() ?? "";
       const headerBottom = drawBrandHeader(doc, ctx, {
-        title: "Sales receipt · cash on delivery",
+        title: paid ? "Sales receipt · Paid" : "Sales receipt · Unpaid",
         referenceLabel: "TRACKING NO.",
         reference: trackingNo || null,
-        referenceColor: COLORS.red,
+        referenceColor: paid ? COLORS.green : COLORS.red,
       });
 
       const noticeBottom = drawPaymentNotice(
@@ -658,9 +759,16 @@ export async function renderOrderReceipt({
         ctx,
         headerBottom + 14,
         order.code,
+        {
+          status: order.payment_status,
+          methodLabel,
+          amount: noticeAmount,
+          kind: order.payment_kind,
+          total: order.total,
+        },
       );
       const cardTop = noticeBottom + 14;
-      const cardHeight = 124;
+      const cardHeight = 142;
       const leftWidth = 350;
       drawCard(doc, ctx.left, cardTop, leftWidth, cardHeight);
 
@@ -693,7 +801,7 @@ export async function renderOrderReceipt({
         .font(ctx.fonts.body)
         .fontSize(9)
         .fillColor(COLORS.muted)
-        .text(order.phone, ctx.left + 14, cardTop + 98, {
+        .text(order.phone, ctx.left + 14, cardTop + 106, {
           width: leftWidth - 28,
         });
 
@@ -708,25 +816,77 @@ export async function renderOrderReceipt({
         .text("ORDER DETAILS", metaX + 14, cardTop + 12, {
           characterSpacing: 1,
         });
-      doc.font(ctx.fonts.body).fontSize(9).fillColor(COLORS.ink);
-      doc.text(`Order: ${order.code}`, metaX + 14, cardTop + 30, {
-        width: metaWidth - 28,
-      });
-      doc.text(`Placed: ${formatDateTime(order.created_at)}`, metaX + 14, cardTop + 48, {
-        width: metaWidth - 28,
-      });
+
+      const stampWidth = 52;
+      const stampHeight = 15;
+      const stampX = metaX + metaWidth - stampWidth - 12;
+      doc
+        .roundedRect(stampX, cardTop + 9, stampWidth, stampHeight, 7.5)
+        .fillColor(paid ? COLORS.greenSoft : COLORS.redSoft)
+        .fill();
+      doc
+        .font(ctx.fonts.strong)
+        .fontSize(7)
+        .fillColor(paid ? COLORS.green : COLORS.red)
+        .text(paid ? "PAID" : "UNPAID", stampX, cardTop + 13, {
+          width: stampWidth,
+          align: "center",
+          characterSpacing: 0.8,
+        });
+
+      doc
+        .font(ctx.fonts.body)
+        .fontSize(8.5)
+        .fillColor(COLORS.ink)
+        .text(`Order code: ${order.code}`, metaX + 14, cardTop + 26, {
+          width: metaWidth - 28,
+          lineBreak: false,
+        });
+      doc
+        .font(ctx.fonts.body)
+        .fontSize(6.5)
+        .fillColor(COLORS.muted)
+        .text(TRACKING_GUIDE, metaX + 14, cardTop + 40, {
+          width: metaWidth - 28,
+          lineGap: 0.5,
+        });
+      doc
+        .font(ctx.fonts.body)
+        .fontSize(9)
+        .fillColor(COLORS.ink)
+        .text(`Placed: ${formatDateTime(order.created_at)}`, metaX + 14, cardTop + 62, {
+          width: metaWidth - 28,
+        });
       doc.text(
         `Status: ${ORDER_STATUS_LABEL[order.status] ?? order.status}`,
         metaX + 14,
-        cardTop + 66,
+        cardTop + 78,
         { width: metaWidth - 28 },
       );
-      doc.text("Payment: cash on delivery", metaX + 14, cardTop + 84, {
+      doc.text(paymentLine, metaX + 14, cardTop + 94, {
         width: metaWidth - 28,
       });
-      doc.text(`Items: ${items.reduce((sum, item) => sum + item.qty, 0)}`, metaX + 14, cardTop + 102, {
-        width: metaWidth - 28,
-      });
+      if (kindLabel) {
+        doc
+          .font(ctx.fonts.body)
+          .fontSize(7.5)
+          .fillColor(COLORS.muted)
+          .text(
+            `${kindLabel === "booking" ? "Booking money" : "Full payment"} · ${ctx.money(
+              noticeAmount,
+            )}`,
+            metaX + 14,
+            cardTop + 110,
+            { width: metaWidth - 28, ellipsis: true, lineBreak: false },
+          );
+      }
+      doc
+        .font(ctx.fonts.body)
+        .fontSize(9)
+        .fillColor(COLORS.ink)
+        .text(`Items: ${items.reduce((sum, item) => sum + item.qty, 0)}`, metaX + 14, cardTop + 126, {
+          width: metaWidth - 28,
+        });
 
       let y = cardTop + cardHeight + 18;
 
@@ -815,7 +975,11 @@ export async function renderOrderReceipt({
       drawFooter(
         doc,
         ctx,
-        "Cash on delivery · Orders are confirmed by phone before dispatch.",
+        paid
+          ? "Payment received · Thank you for shopping with us."
+          : order.payment_status === "pending"
+            ? "Payment submitted · We will verify it shortly."
+            : "Cash on delivery · Orders are confirmed by phone before dispatch.",
       );
     },
   );
@@ -1025,6 +1189,8 @@ export async function renderManualReceipt({
 
 /** 80mm paper is 226.77 PDF points wide. */
 const MINI_WIDTH = Math.round((80 / 25.4) * 72 * 100) / 100;
+/** ~100mm wide customer-facing receipt for reading on a phone. */
+const MOBILE_WIDTH = Math.round((100 / 25.4) * 72 * 100) / 100;
 const MINI_MARGIN = 11;
 const MINI_PROBE_HEIGHT = 12000;
 const MINI_MAX_SINGLE_HEIGHT = 1600;
@@ -1044,6 +1210,7 @@ function createMiniContext(
   doc: PDFKit.PDFDocument,
   settings: Record<string, string>,
   logo: Buffer | string | null,
+  width = MINI_WIDTH,
 ): ReceiptContext {
   const fonts = registerFonts(doc);
   const currency = fonts.unicode
@@ -1057,7 +1224,7 @@ function createMiniContext(
     storeName: settings.store_name || STORE_NAME,
     logo,
     left: MINI_MARGIN,
-    right: MINI_WIDTH - MINI_MARGIN,
+    right: width - MINI_MARGIN,
   };
 }
 
@@ -1070,18 +1237,19 @@ async function buildMiniPdf(
   settings: Record<string, string>,
   meta: { title: string; subject: string },
   draw: MiniDraw,
+  width = MINI_WIDTH,
 ): Promise<Buffer> {
   const logo = await resolveLogo(settings);
 
   const probe = new PDFDocument({
-    size: [MINI_WIDTH, MINI_PROBE_HEIGHT],
+    size: [width, MINI_PROBE_HEIGHT],
     margins: { top: 0, bottom: 0, left: 0, right: 0 },
   });
   probe.on("data", () => undefined);
 
   let measured = 0;
   try {
-    const probeCtx = createMiniContext(probe, settings, null);
+    const probeCtx = createMiniContext(probe, settings, null, width);
     measured = draw(probe, probeCtx, Number.POSITIVE_INFINITY);
   } finally {
     probe.end();
@@ -1099,7 +1267,7 @@ async function buildMiniPdf(
 
   try {
     const doc = new PDFDocument({
-      size: [MINI_WIDTH, pageHeight],
+      size: [width, pageHeight],
       margins: { top: 0, bottom: 0, left: 0, right: 0 },
       info: {
         Title: meta.title,
@@ -1116,7 +1284,7 @@ async function buildMiniPdf(
       doc.on("error", reject);
     });
 
-    const ctx = createMiniContext(doc, settings, logo);
+    const ctx = createMiniContext(doc, settings, logo, width);
     draw(doc, ctx, contentBottom);
     doc.end();
 
@@ -1157,7 +1325,7 @@ function miniEnsure(
   if (y + needed <= contentBottom) return y;
 
   doc.addPage({
-    size: [MINI_WIDTH, doc.page.height],
+    size: [doc.page.width, doc.page.height],
     margins: { top: 0, bottom: 0, left: 0, right: 0 },
   });
   doc
@@ -1604,6 +1772,222 @@ function drawMiniFooter(
   return current + height;
 }
 
+/** Centered customer-facing title for the mobile receipt. */
+function drawMobileTitle(
+  doc: PDFKit.PDFDocument,
+  ctx: ReceiptContext,
+  y: number,
+): number {
+  doc
+    .font(ctx.fonts.strong)
+    .fontSize(12)
+    .fillColor(COLORS.brand)
+    .text("CUSTOMER RECEIPT", ctx.left, y, {
+      width: ctx.right - ctx.left,
+      align: "center",
+      characterSpacing: 1.6,
+      lineBreak: false,
+    });
+  return y + 19;
+}
+
+/** Big boxed order code that the customer types on the public track page. */
+function drawMobileTrackingBox(
+  doc: PDFKit.PDFDocument,
+  ctx: ReceiptContext,
+  y: number,
+  code: string,
+  website: string,
+): number {
+  const width = ctx.right - ctx.left;
+  const pad = 12;
+  const innerWidth = width - pad * 2;
+  const reference = code.trim() || "—";
+
+  doc.font(ctx.fonts.strong).fontSize(7);
+  const labelHeight = doc.currentLineHeight();
+  let codeSize =
+    reference.length > 24
+      ? 17
+      : reference.length > 20
+        ? 20
+        : reference.length > 16
+          ? 23
+          : reference.length > 12
+            ? 26
+            : 28;
+  doc.font(ctx.fonts.strong).fontSize(codeSize);
+  while (codeSize > 14 && doc.widthOfString(reference) > innerWidth) {
+    codeSize -= 1;
+    doc.fontSize(codeSize);
+  }
+  const codeHeight = doc.currentLineHeight();
+  doc.font(ctx.fonts.body).fontSize(8.5);
+  const hintHeight = doc.heightOfString(TRACKING_GUIDE, {
+    width: innerWidth,
+    align: "center",
+    lineGap: 1,
+  });
+  doc.font(ctx.fonts.strong).fontSize(9.5);
+  const urlHeight = doc.currentLineHeight();
+
+  const height =
+    pad + labelHeight + 2 + codeHeight + 3 + hintHeight + 5 + urlHeight + pad;
+
+  doc
+    .roundedRect(ctx.left, y, width, height, 5)
+    .fillColor(COLORS.cream)
+    .fill();
+  doc
+    .roundedRect(ctx.left, y, width, height, 5)
+    .lineWidth(1.2)
+    .strokeColor(COLORS.brand)
+    .stroke();
+
+  let current = y + pad;
+  doc
+    .font(ctx.fonts.strong)
+    .fontSize(7)
+    .fillColor(COLORS.brandDark)
+    .text("TRACKING CODE", ctx.left + pad, current, {
+      width: innerWidth,
+      align: "center",
+      characterSpacing: 1.2,
+    });
+  current += labelHeight + 2;
+  doc
+    .font(ctx.fonts.strong)
+    .fontSize(codeSize)
+    .fillColor(MINI_INK)
+    .text(reference, ctx.left + pad, current, {
+      width: innerWidth,
+      align: "center",
+      lineBreak: false,
+      ellipsis: true,
+    });
+  current += codeHeight + 3;
+  doc
+    .font(ctx.fonts.body)
+    .fontSize(8.5)
+    .fillColor(MINI_MUTED)
+    .text(TRACKING_GUIDE, ctx.left + pad, current, {
+      width: innerWidth,
+      align: "center",
+      lineGap: 1,
+    });
+  current += hintHeight + 5;
+  doc
+    .font(ctx.fonts.strong)
+    .fontSize(9.5)
+    .fillColor(COLORS.brand)
+    .text(website, ctx.left + pad, current, {
+      width: innerWidth,
+      align: "center",
+      lineBreak: false,
+    });
+
+  return y + height;
+}
+
+/** Filled PAID / AWAITING VERIFICATION / UNPAID band with its amount. */
+function drawMobilePaymentBand(
+  doc: PDFKit.PDFDocument,
+  ctx: ReceiptContext,
+  y: number,
+  status: Order["payment_status"],
+  amount: number,
+): number {
+  const width = ctx.right - ctx.left;
+  const height = 34;
+  const label =
+    status === "paid"
+      ? "PAID"
+      : status === "pending"
+        ? "AWAITING VERIFICATION"
+        : "UNPAID";
+  const fill =
+    status === "paid"
+      ? COLORS.green
+      : status === "pending"
+        ? COLORS.amber
+        : MINI_INK;
+  const size = label.length > 12 ? 10 : 14;
+
+  doc.roundedRect(ctx.left, y, width, height, 4).fillColor(fill).fill();
+  doc
+    .font(ctx.fonts.strong)
+    .fontSize(size)
+    .fillColor(COLORS.white)
+    .text(label, ctx.left + 10, y + (height - size) / 2 - 1, {
+      width: width - 120,
+      lineBreak: false,
+      ellipsis: true,
+    });
+  doc
+    .font(ctx.fonts.strong)
+    .fontSize(12)
+    .fillColor(COLORS.white)
+    .text(ctx.money(amount), ctx.right - 95, y + 10, {
+      width: 85,
+      align: "right",
+      lineBreak: false,
+    });
+
+  return y + height;
+}
+
+/** Customer-facing footer: thank-you copy, site address and contact details. */
+function drawMobileFooter(
+  doc: PDFKit.PDFDocument,
+  ctx: ReceiptContext,
+  y: number,
+  website: string,
+): number {
+  const width = ctx.right - ctx.left;
+  miniLine(doc, ctx, y);
+  let current = y + 10;
+
+  const thanks = `Thank you for shopping with ${ctx.storeName}.`;
+  doc.font(ctx.fonts.strong).fontSize(9).fillColor(MINI_INK);
+  const thanksHeight = doc.heightOfString(thanks, {
+    width,
+    align: "center",
+    lineGap: 1,
+  });
+  doc.text(thanks, ctx.left, current, {
+    width,
+    align: "center",
+    lineGap: 1,
+  });
+  current += thanksHeight + 3;
+
+  doc
+    .font(ctx.fonts.strong)
+    .fontSize(8.5)
+    .fillColor(COLORS.brand)
+    .text(website, ctx.left, current, {
+      width,
+      align: "center",
+      lineBreak: false,
+    });
+  current += 12;
+
+  const contactLine = `${ctx.contact.address} · ${ctx.contact.phoneDisplay}`;
+  doc.font(ctx.fonts.body).fontSize(7.5).fillColor(MINI_MUTED);
+  const contactHeight = doc.heightOfString(contactLine, {
+    width,
+    align: "center",
+    lineGap: 0.5,
+  });
+  doc.text(contactLine, ctx.left, current, {
+    width,
+    align: "center",
+    lineGap: 0.5,
+  });
+
+  return current + contactHeight;
+}
+
 /** Compact receipt for 80mm thermal printers used by the admin panel. */
 export async function renderOrderReceiptMini({
   order,
@@ -1701,6 +2085,152 @@ export async function renderOrderReceiptMini({
 
       return y + MINI_MARGIN;
     },
+  );
+}
+
+/** Customer-facing receipt sized for reading and sharing on a phone. */
+export async function renderOrderReceiptMobile({
+  order,
+  items,
+  settings,
+}: {
+  order: Order;
+  items: OrderItem[];
+  settings: Record<string, string>;
+}): Promise<Buffer> {
+  return buildMiniPdf(
+    settings,
+    {
+      title: `Customer receipt ${order.code}`,
+      subject: `Customer receipt ${order.code}`,
+    },
+    (doc, ctx, contentBottom) => {
+      const website = `${SITE_URL.replace(/^https?:\/\//i, "")}/track`;
+      const methodLabel =
+        order.payment_method === "bkash"
+          ? "bKash"
+          : order.payment_method === "nagad"
+            ? "Nagad"
+            : "Cash on delivery";
+      const paymentLabel =
+        order.payment_status === "paid"
+          ? "PAID"
+          : order.payment_status === "pending"
+            ? "AWAITING VERIFICATION"
+            : "UNPAID";
+      const paymentAmount =
+        order.payment_status === "due"
+          ? order.total
+          : order.payment_amount ?? order.total;
+      const kindLabel =
+        order.payment_kind === "full"
+          ? "Full payment"
+          : order.payment_kind === "booking"
+            ? "Booking payment"
+            : "";
+      const trackingId = order.tracking_id?.trim() ?? "";
+
+      let y = MINI_MARGIN;
+      y = drawMiniHeader(doc, ctx, y);
+      y = drawMobileTitle(doc, ctx, y + 2);
+      y = miniEnsure(doc, ctx, y, 115, contentBottom);
+      y = drawMobileTrackingBox(doc, ctx, y, order.code, website);
+      y += 8;
+
+      if (trackingId) {
+        y = miniEnsure(doc, ctx, y, 20, contentBottom);
+        y = drawMiniMetaRow(doc, ctx, y, "Courier tracking", trackingId);
+      }
+
+      y = miniEnsure(doc, ctx, y, 60, contentBottom);
+      y = drawMiniMetaRow(doc, ctx, y, "Date", formatDateTime(order.created_at));
+      y = drawMiniMetaRow(
+        doc,
+        ctx,
+        y,
+        "Order status",
+        ORDER_STATUS_LABEL[order.status] ?? order.status,
+      );
+      y = drawMiniMetaRow(
+        doc,
+        ctx,
+        y,
+        "Payment",
+        `${paymentLabel} · ${methodLabel}`,
+      );
+      y += 8;
+
+      y = miniEnsure(doc, ctx, y, 110, contentBottom);
+      y = drawMiniCustomer(doc, ctx, y, {
+        name: order.customer_name,
+        phone: order.phone,
+        address: [order.address, order.city].filter(Boolean).join(", "),
+      });
+      y += 4;
+
+      y = miniEnsure(doc, ctx, y, 24, contentBottom);
+      doc
+        .font(ctx.fonts.strong)
+        .fontSize(7)
+        .fillColor(MINI_MUTED)
+        .text(`ITEMS (${items.reduce((sum, item) => sum + item.qty, 0)})`, ctx.left, y, {
+          width: ctx.right - ctx.left,
+          characterSpacing: 1.1,
+        });
+      y += 13;
+
+      for (const item of items) {
+        const variant =
+          [item.color, item.size].filter((part) => Boolean(part)).join(" / ");
+        const meta = [variant, item.sku].filter((part) => Boolean(part)).join(" · ");
+        const nameHeight = miniItemNameHeight(doc, ctx, item.name);
+        y = miniEnsure(doc, ctx, y, nameHeight + 40, contentBottom);
+        y = drawMiniItem(doc, ctx, y, {
+          name: item.name,
+          meta,
+          qty: item.qty,
+          unitPrice: item.unit_price,
+          total: item.unit_price * item.qty,
+        });
+      }
+
+      y += 4;
+      y = miniEnsure(doc, ctx, y, 2 * 14 + 42, contentBottom);
+      y = drawMiniTotals(
+        doc,
+        ctx,
+        y,
+        [
+          { label: "Subtotal", value: ctx.money(order.subtotal) },
+          {
+            label: "Delivery",
+            value: order.shipping === 0 ? "Free" : ctx.money(order.shipping),
+          },
+        ],
+        ctx.money(order.total),
+      );
+
+      y += 10;
+      y = miniEnsure(doc, ctx, y, 125, contentBottom);
+      y = drawMiniSectionLabel(doc, ctx, y, "PAYMENT DETAILS");
+      y = drawMiniMetaRow(doc, ctx, y, "Method", methodLabel);
+      if (kindLabel) {
+        y = drawMiniMetaRow(doc, ctx, y, "Type", kindLabel);
+      }
+      if (order.payment_ref?.trim()) {
+        y = drawMiniMetaRow(doc, ctx, y, "TrxID", order.payment_ref.trim());
+      }
+      y += 6;
+      y = miniEnsure(doc, ctx, y, 40, contentBottom);
+      y = drawMobilePaymentBand(doc, ctx, y, order.payment_status, paymentAmount);
+
+      y += 12;
+      y = miniEnsure(doc, ctx, y, 90, contentBottom);
+      y = drawMobileFooter(doc, ctx, y, website);
+
+      return y + MINI_MARGIN;
+    },
+    MOBILE_WIDTH,
   );
 }
 

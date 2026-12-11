@@ -11,7 +11,7 @@ export const metadata = { title: "Sign in" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ changed?: string }>;
+  searchParams: Promise<{ changed?: string; reset?: string }>;
 }) {
   if (await isAuthed()) redirect("/admin");
 
@@ -34,6 +34,7 @@ export default async function LoginPage({
         storeName={storeName}
         storeShortName={storeShortName}
         changed={sp.changed === "1"}
+        reset={sp.reset === "1"}
       />
     </div>
   );

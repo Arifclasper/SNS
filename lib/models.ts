@@ -39,6 +39,10 @@ const ProductSchema = new Schema(
     slug: { type: String, required: true, unique: true },
     sku: { type: String, required: true, unique: true },
     description: { type: String, default: "" },
+    /** Optional highlight shown under the price, e.g. a warranty line. */
+    notice: { type: String, default: "" },
+    /** Whether the notice is shown on the product page. */
+    notice_enabled: { type: Boolean, default: false },
     price: { type: Number, required: true },
     compare_at_price: { type: Number, default: null },
     category_id: {
@@ -150,6 +154,18 @@ const OrderSchema = new Schema(
     delivery_zone: { type: String, default: "dhaka" },
     note: { type: String, default: null },
     status: { type: String, default: "new" },
+    /** cod | bkash | nagad */
+    payment_method: { type: String, default: "cod" },
+    /** full | booking | null */
+    payment_kind: { type: String, default: null },
+    payment_amount: { type: Number, default: null },
+    /** due | pending | paid */
+    payment_status: { type: String, default: "due" },
+    payment_ref: { type: String, default: null },
+    payment_sender: { type: String, default: null },
+    paid_at: { type: String, default: null },
+    /** Set when the owner first opens the order in the admin console. */
+    admin_seen_at: { type: String, default: null },
     subtotal: { type: Number, required: true },
     shipping: { type: Number, default: 0 },
     total: { type: Number, required: true },
@@ -302,6 +318,19 @@ const ReviewSchema = new Schema(
     image: { type: String, default: null },
     /** Up to 4 extra photos shown in the review gallery. */
     images: { type: [String], default: [] },
+    /** Product this review belongs to; null for homepage testimonials. */
+    product_id: {
+      type: Schema.Types.ObjectId,
+      ref: "Product",
+      default: null,
+      index: true,
+    },
+    /** pending = awaiting admin approval; published = visible to customers. */
+    status: {
+      type: String,
+      enum: ["pending", "published"],
+      default: "published",
+    },
     /** 1 = visible on the homepage, 0 = hidden. */
     is_active: { type: Number, default: 1, index: true },
     /** Manual display order. */
@@ -311,6 +340,7 @@ const ReviewSchema = new Schema(
   { collection: "reviews", versionKey: false },
 );
 ReviewSchema.index({ is_active: 1, position: 1 });
+ReviewSchema.index({ product_id: 1, status: 1, created_at: -1 });
 
 /*
  * One hashed visitor IP per order-tracking attempt. The TTL index below makes
@@ -325,6 +355,81 @@ const TrackingAttemptSchema = new Schema(
   { collection: "tracking_attempts", versionKey: false },
 );
 TrackingAttemptSchema.index({ created_at: 1 }, { expireAfterSeconds: 900 });
+
+/*
+ * One hashed visitor IP per review submission. Same TTL pattern as tracking:
+ * rows vanish automatically after 15 minutes, long enough to stop repeated
+ * submissions without keeping personal data around.
+ */
+const ReviewAttemptSchema = new Schema(
+  {
+    ip_hash: { type: String, required: true, index: true },
+    created_at: { type: Date, required: true },
+  },
+  { collection: "review_attempts", versionKey: false },
+);
+ReviewAttemptSchema.index({ created_at: 1 }, { expireAfterSeconds: 900 });
+
+/*
+ * One row per storefront page view. `visitor_id` comes from a random first-party
+ * cookie - no IP addresses, names or contact details are stored. `day` is the
+ * Asia/Dhaka calendar day so the admin's "today" matches the store's day. Rows
+ * expire after a year to keep the collection bounded.
+ */
+const PageViewSchema = new Schema(
+  {
+    visitor_id: { type: String, required: true, index: true },
+    path: { type: String, required: true },
+    referrer_host: { type: String, default: null },
+    /** mobile | tablet | desktop */
+    device: { type: String, default: "desktop" },
+    /** Asia/Dhaka day key, e.g. 2026-12-11. */
+    day: { type: String, required: true, index: true },
+    created_at: { type: Date, required: true, default: Date.now },
+  },
+  { collection: "page_views", versionKey: false },
+);
+PageViewSchema.index({ day: 1, visitor_id: 1 });
+PageViewSchema.index({ day: 1, path: 1 });
+PageViewSchema.index({ created_at: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 365 });
+
+/*
+ * One hashed visitor IP per payment submission. Same throw-away TTL pattern as
+ * tracking and review attempts; rate-limited without keeping personal data.
+ */
+const PaymentAttemptSchema = new Schema(
+  {
+    ip_hash: { type: String, required: true, index: true },
+    created_at: { type: Date, required: true },
+  },
+  { collection: "payment_attempts", versionKey: false },
+);
+PaymentAttemptSchema.index({ created_at: 1 }, { expireAfterSeconds: 900 });
+
+/* One hashed visitor IP per reset-code guess. Rate-limits the public forgot-password form. */
+const PasswordAttemptSchema = new Schema(
+  {
+    ip_hash: { type: String, required: true, index: true },
+    created_at: { type: Date, required: true },
+  },
+  { collection: "password_attempts", versionKey: false },
+);
+PasswordAttemptSchema.index({ created_at: 1 }, { expireAfterSeconds: 900 });
+
+/*
+ * Owner-only daily notebook. One page per Asia/Dhaka day; today's row is
+ * upserted, past days stay read-only. Nothing here is ever shown to customers.
+ */
+const NotebookEntrySchema = new Schema(
+  {
+    day: { type: String, required: true, unique: true, index: true },
+    body: { type: String, default: "" },
+    created_at: { type: String, required: true },
+    updated_at: { type: String, required: true },
+  },
+  { collection: "notebook_entries", versionKey: false },
+);
+NotebookEntrySchema.index({ day: -1 });
 
 /*
  * Customer messages submitted from the storefront contact form. This is a
@@ -378,6 +483,20 @@ export const Review: Model<any> =
 export const TrackingAttempt: Model<any> =
   (models.TrackingAttempt as Model<any>) ||
   model("TrackingAttempt", TrackingAttemptSchema);
+export const ReviewAttempt: Model<any> =
+  (models.ReviewAttempt as Model<any>) ||
+  model("ReviewAttempt", ReviewAttemptSchema);
+export const PageView: Model<any> =
+  (models.PageView as Model<any>) || model("PageView", PageViewSchema);
+export const PaymentAttempt: Model<any> =
+  (models.PaymentAttempt as Model<any>) ||
+  model("PaymentAttempt", PaymentAttemptSchema);
+export const PasswordAttempt: Model<any> =
+  (models.PasswordAttempt as Model<any>) ||
+  model("PasswordAttempt", PasswordAttemptSchema);
+export const NotebookEntry: Model<any> =
+  (models.NotebookEntry as Model<any>) ||
+  model("NotebookEntry", NotebookEntrySchema);
 export const Message: Model<any> =
   (models.Message as Model<any>) || model("Message", MessageSchema);
 
@@ -396,6 +515,11 @@ export const ALL_MODELS = [
   ManualReceipt,
   Review,
   TrackingAttempt,
+  ReviewAttempt,
+  PageView,
+  PaymentAttempt,
+  PasswordAttempt,
+  NotebookEntry,
   Message,
 ];
 
@@ -449,6 +573,8 @@ export function productDTO(doc: any) {
     slug: doc.slug,
     sku: doc.sku,
     description: doc.description ?? "",
+    notice: doc.notice ?? "",
+    notice_enabled: Boolean(doc.notice_enabled),
     price: doc.price,
     compare_at_price: doc.compare_at_price ?? null,
     category_id: idOf(doc.category_id)!,
@@ -519,6 +645,24 @@ export function orderDTO(doc: any) {
     delivery_zone: doc.delivery_zone === "outside" ? "outside" : "dhaka",
     note: doc.note ?? null,
     status: doc.status ?? "new",
+    payment_method:
+      doc.payment_method === "bkash" || doc.payment_method === "nagad"
+        ? doc.payment_method
+        : "cod",
+    payment_kind:
+      doc.payment_kind === "full" || doc.payment_kind === "booking"
+        ? doc.payment_kind
+        : null,
+    payment_amount:
+      doc.payment_amount == null ? null : Number(doc.payment_amount),
+    payment_status:
+      doc.payment_status === "paid" || doc.payment_status === "pending"
+        ? doc.payment_status
+        : "due",
+    payment_ref: doc.payment_ref ?? null,
+    payment_sender: doc.payment_sender ?? null,
+    paid_at: doc.paid_at ?? null,
+    admin_seen_at: doc.admin_seen_at ?? null,
     subtotal: doc.subtotal,
     shipping: doc.shipping,
     total: doc.total,
@@ -610,14 +754,26 @@ export function reviewDTO(doc: any) {
     images: (Array.isArray(doc.images) ? doc.images : [])
       .map((value: unknown) => String(value ?? "").trim())
       .filter(Boolean),
+    product_id: idOf(doc.product_id) ?? null,
+    status: doc.status === "pending" ? "pending" : "published",
     is_active: doc.is_active === 0 ? 0 : 1,
     position: Number(doc.position) || 0,
     created_at: doc.created_at,
   };
 }
 
-export function mediaDTO(doc: any) {
+export function notebookEntryDTO(doc: any) {
   if (!doc) return undefined;
+  return {
+    id: idOf(doc._id)!,
+    day: String(doc.day ?? ""),
+    body: String(doc.body ?? ""),
+    created_at: String(doc.created_at ?? ""),
+    updated_at: String(doc.updated_at ?? doc.created_at ?? ""),
+  };
+}
+
+export function mediaDTO(doc: any) {  if (!doc) return undefined;
   return {
     id: idOf(doc._id)!,
     public_id: doc.public_id,

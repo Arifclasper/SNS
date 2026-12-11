@@ -38,6 +38,16 @@ import { applyStockDelta, readStock, type StockRef } from "@/lib/stock";
 import { cleanHeroUrl, parseHeroSettings } from "@/lib/hero";
 import { parseHomepageContent } from "@/lib/homepage-content";
 import { httpUrl, normalizePhone } from "@/lib/settings";
+import { isStorefrontThemeId } from "@/lib/storefront-theme";
+import {
+  CUSTOM_GIF_THEME_ID,
+  cleanAdminGifUrl,
+  isAdminThemeId,
+} from "@/lib/admin-theme";
+import {
+  STOCK_CLEARANCE_ENABLED_KEY,
+  STOCK_CLEARANCE_PRODUCTS_KEY,
+} from "@/lib/promotions";
 import { normalizeVideoUrl } from "@/lib/video";
 import {
   cleanColorName,
@@ -380,6 +390,8 @@ export async function saveReview(_prev: AdminState, formData: FormData): Promise
         text,
         image: image || null,
         images,
+        product_id: null,
+        status: "published",
         is_active: 1,
         position,
         created_at: new Date().toISOString(),
@@ -399,7 +411,7 @@ export async function saveReview(_prev: AdminState, formData: FormData): Promise
   for (const url of purgeUrls) await purgeImage(url);
 
   revalidatePath("/admin/reviews");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   redirect("/admin/reviews?saved=1");
 }
 
@@ -421,7 +433,7 @@ export async function deleteReview(formData: FormData) {
   for (const url of purgeUrls) await purgeImage(url);
 
   revalidatePath("/admin/reviews");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   redirect("/admin/reviews?deleted=1");
 }
 
@@ -434,8 +446,25 @@ export async function toggleReview(formData: FormData) {
 
   await Review.updateOne({ _id: toObjectId(id) }, { $set: { is_active: next } });
   revalidatePath("/admin/reviews");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   redirect("/admin/reviews");
+}
+
+/** Publish a customer review waiting in the pending list. */
+export async function approveReview(formData: FormData) {
+  await requireAdmin();
+  await ready();
+  const id = idFrom(formData.get("id"));
+  if (!id) redirect("/admin/reviews");
+
+  await Review.updateOne(
+    { _id: toObjectId(id) },
+    { $set: { status: "published", is_active: 1 } },
+  );
+
+  revalidatePath("/admin/reviews");
+  revalidatePath("/", "layout");
+  redirect("/admin/reviews?posted=1");
 }
 
 export async function moveReview(formData: FormData) {
@@ -451,7 +480,7 @@ export async function moveReview(formData: FormData) {
   if (!current) redirect("/admin/reviews");
 
   const reviews = (
-    (await Review.find().sort({ position: 1, created_at: 1 }).lean()) as any[]
+    (await Review.find({ product_id: null }).sort({ position: 1, created_at: 1 }).lean()) as any[]
   ).map((doc) => reviewDTO(doc)!);
 
   const index = reviews.findIndex((review) => review.id === id);
@@ -468,7 +497,7 @@ export async function moveReview(formData: FormData) {
   );
 
   revalidatePath("/admin/reviews");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   redirect("/admin/reviews");
 }
 
@@ -484,6 +513,8 @@ export async function saveProduct(_prev: AdminState, formData: FormData): Promis
   const name = String(formData.get("name") ?? "").trim();
   const sku = String(formData.get("sku") ?? "").trim().toUpperCase();
   const description = String(formData.get("description") ?? "").trim();
+  const notice = String(formData.get("notice") ?? "").trim().slice(0, 200);
+  const noticeEnabled = formData.get("notice_enabled") === "on";
   const price = Number(formData.get("price"));
   const compareRaw = String(formData.get("compare_at_price") ?? "").trim();
   const compareAt = compareRaw ? Number(compareRaw) : null;
@@ -687,6 +718,8 @@ export async function saveProduct(_prev: AdminState, formData: FormData): Promis
               slug,
               sku,
               description,
+              notice,
+              notice_enabled: noticeEnabled,
               price,
               compare_at_price: compareAt,
               category_id: toObjectId(categoryId),
@@ -728,6 +761,8 @@ export async function saveProduct(_prev: AdminState, formData: FormData): Promis
               slug,
               sku,
               description,
+              notice,
+              notice_enabled: noticeEnabled,
               price,
               compare_at_price: compareAt,
               category_id: toObjectId(categoryId),
@@ -1196,6 +1231,42 @@ export async function saveOrderTracking(formData: FormData) {
   redirect(`/admin/orders/${id}?saved=1`);
 }
 
+/** Owner-only payment verification. Customers can never mark an order paid. */
+export async function setOrderPaymentStatus(formData: FormData) {
+  await requireAdmin();
+  await ready();
+
+  const id = idFrom(formData.get("id"));
+  const status = String(formData.get("payment_status") ?? "");
+  if (!id || (status !== "paid" && status !== "due")) redirect("/admin/orders");
+
+  const orderOid = toObjectId(id);
+  if (!orderOid) redirect("/admin/orders");
+
+  const now = new Date().toISOString();
+  await Order.updateOne(
+    { _id: orderOid },
+    {
+      $set: {
+        payment_status: status,
+        paid_at: status === "paid" ? now : null,
+        updated_at: now,
+      },
+    },
+  );
+
+  const order = orderDTO(
+    await Order.findOne({ _id: orderOid }).select("public_token").lean(),
+  );
+
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${id}`);
+  revalidatePath("/", "layout");
+  if (order?.public_token) revalidatePath(`/order/${order.public_token}`);
+
+  redirect(`/admin/orders/${id}?payment=1`);
+}
+
 /** Only pages inside the orders section (or the dashboard) may be returned to. */
 function ordersReturnTo(formData: FormData): string {
   const raw = String(formData.get("return_to") ?? "/admin/orders");
@@ -1400,11 +1471,13 @@ export async function saveContactSettings(
   const rawPhone = String(formData.get("store_phone") ?? "").trim();
   const rawAddress = String(formData.get("store_address") ?? "").trim();
   const rawBkash = String(formData.get("bkash_number") ?? "").trim();
+  const rawNagad = String(formData.get("nagad_number") ?? "").trim();
   const rawWhatsapp = String(formData.get("whatsapp_number") ?? "").trim();
   const rawAmount = String(formData.get("booking_amount") ?? "").trim();
   const rawFacebook = String(formData.get("facebook_url") ?? "").trim();
   const rawInstagram = String(formData.get("instagram_url") ?? "").trim();
   const rawYoutube = String(formData.get("youtube_url") ?? "").trim();
+  const onlinePaymentsEnabled = formData.get("online_payments_enabled") === "on";
 
   const phone = normalizePhone(rawPhone);
   if (!phone || phone.length < 10 || phone.length > 15)
@@ -1413,6 +1486,10 @@ export async function saveContactSettings(
   const bkash = normalizePhone(rawBkash);
   if (rawBkash && (!bkash || bkash.length < 10 || bkash.length > 15))
     return { error: "Enter a valid bKash number, or leave it empty to use the company phone." };
+
+  const nagad = normalizePhone(rawNagad);
+  if (rawNagad && (!nagad || nagad.length < 10 || nagad.length > 15))
+    return { error: "Enter a valid Nagad number, or leave it empty to hide Nagad." };
 
   const whatsapp = normalizePhone(rawWhatsapp);
   if (rawWhatsapp && (!whatsapp || whatsapp.length < 10 || whatsapp.length > 15))
@@ -1453,6 +1530,16 @@ export async function saveContactSettings(
     { upsert: true },
   );
   await Setting.updateOne(
+    { _id: "nagad_number" },
+    { $set: { value: nagad ? `+${nagad}` : "" } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "online_payment_enabled" },
+    { $set: { value: onlinePaymentsEnabled ? "1" : "0" } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
     { _id: "whatsapp_number" },
     { $set: { value: whatsapp ? `+${whatsapp}` : "" } },
     { upsert: true },
@@ -1482,8 +1569,198 @@ export async function saveContactSettings(
   redirect("/admin/settings?saved=1");
 }
 
-/* ----------------------------- admin profile --------------------------- */
+/* ------------------------------- footer -------------------------------- */
 
+export async function saveFooterSettings(
+  _prev: AdminState,
+  formData: FormData,
+): Promise<AdminState> {
+  await requireAdmin();
+  await ready();
+
+  const helpLines = [1, 2, 3, 4].map((index) =>
+    String(formData.get(`footer_help_${index}`) ?? "").trim(),
+  );
+  const heading = String(formData.get("footer_ordering_heading") ?? "").trim();
+  const text = String(formData.get("footer_ordering_text") ?? "").trim();
+  const cta = String(formData.get("footer_ordering_cta") ?? "").trim();
+
+  if (helpLines.some((line) => line.length > 80))
+    return { error: "Each help line must be 80 characters or fewer." };
+  if (heading.length > 40)
+    return { error: "The Ordering heading must be 40 characters or fewer." };
+  if (text.length > 400)
+    return { error: "The Ordering text must be 400 characters or fewer." };
+  if (cta.length > 40)
+    return { error: "The button label must be 40 characters or fewer." };
+
+  const entries: [string, string][] = [
+    ...helpLines.map(
+      (line, index) => [`footer_help_${index + 1}`, line] as [string, string],
+    ),
+    ["footer_ordering_heading", heading],
+    ["footer_ordering_text", text],
+    ["footer_ordering_cta", cta],
+  ];
+
+  for (const [key, value] of entries) {
+    await Setting.updateOne({ _id: key }, { $set: { value } }, { upsert: true });
+  }
+
+  revalidatePath("/admin/settings");
+  revalidatePath("/", "layout");
+  redirect("/admin/settings?saved=1");
+}
+
+/* --------------------------- storefront theme -------------------------- */
+
+export async function saveStorefrontTheme(
+  _prev: AdminState,
+  formData: FormData,
+): Promise<AdminState> {
+  await requireAdmin();
+  await ready();
+
+  const theme = String(formData.get("theme") ?? "").trim();
+  if (!isStorefrontThemeId(theme)) {
+    return { error: "Choose a theme first." };
+  }
+
+  await Setting.updateOne(
+    { _id: "storefront_theme" },
+    { $set: { value: theme } },
+    { upsert: true },
+  );
+
+  revalidatePath("/", "layout");
+  revalidatePath("/admin/appearance");
+  redirect("/admin/appearance?saved=1");
+}
+
+/* --------------------------- cart suggestions -------------------------- */
+
+export async function saveCartSuggestionCount(
+  _prev: AdminState,
+  formData: FormData,
+): Promise<AdminState> {
+  await requireAdmin();
+  await ready();
+
+  const value = Number(formData.get("cart_suggestions_count"));
+  if (!Number.isFinite(value) || value < 1 || value > 4) {
+    return { error: "Choose between 1 and 4 products to show." };
+  }
+
+  await Setting.updateOne(
+    { _id: "cart_suggestions_count" },
+    { $set: { value: String(Math.trunc(value)) } },
+    { upsert: true },
+  );
+
+  revalidatePath("/cart");
+  revalidatePath("/", "layout");
+  redirect("/admin/settings?saved=1");
+}
+
+/* ---------------------------- admin theme ------------------------------ */
+
+export async function saveAdminTheme(
+  _prev: AdminState,
+  formData: FormData,
+): Promise<AdminState> {
+  await requireAdmin();
+  await ready();
+
+  const rawTheme = String(formData.get("admin_theme") ?? "").trim();
+  const themeId =
+    rawTheme === CUSTOM_GIF_THEME_ID
+      ? CUSTOM_GIF_THEME_ID
+      : isAdminThemeId(rawTheme)
+        ? rawTheme
+        : "";
+
+  if (!themeId) return { error: "Choose an admin theme." };
+
+  const gifUrl = cleanAdminGifUrl(formData.get("admin_theme_gif"));
+  const rawOverlay = Number(formData.get("admin_theme_gif_overlay") || 70);
+  const overlay = Number.isFinite(rawOverlay)
+    ? Math.min(90, Math.max(0, Math.trunc(rawOverlay)))
+    : 70;
+  const mode = formData.get("admin_theme_gif_mode") === "dark" ? "dark" : "light";
+
+  if (themeId === CUSTOM_GIF_THEME_ID && !gifUrl) {
+    return { error: "Upload or paste a GIF for the custom theme." };
+  }
+
+  const entries: [string, string][] = [
+    ["admin_theme", themeId],
+    ["admin_theme_gif", gifUrl],
+    ["admin_theme_gif_overlay", String(overlay)],
+    ["admin_theme_gif_mode", mode],
+  ];
+
+  for (const [key, value] of entries) {
+    await Setting.updateOne({ _id: key }, { $set: { value } }, { upsert: true });
+  }
+
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/appearance");
+  redirect("/admin/appearance?adminSaved=1");
+}
+
+/* --------------------------- stock clearance --------------------------- */export async function saveStockClearanceSettings(
+  _prev: AdminState,
+  formData: FormData,
+): Promise<AdminState> {
+  await requireAdmin();
+  await ready();
+
+  const enabled = formData.get("stock_clearance_enabled") === "on";
+  const rawIds = [0, 1]
+    .map((index) => String(formData.get(`stock_product_${index}`) ?? "").trim())
+    .filter(Boolean);
+
+  if (new Set(rawIds).size !== rawIds.length) {
+    return { error: "Choose two different products." };
+  }
+  if (rawIds.some((id) => !isObjectId(id))) {
+    return { error: "Choose valid products." };
+  }
+  if (enabled && rawIds.length < 2) {
+    return { error: "Choose two products before turning stock clearance on." };
+  }
+
+  const rows = rawIds.length
+    ? await Product.find({
+        _id: { $in: rawIds.map((id) => toObjectId(id)) },
+        status: "active",
+      })
+        .select({ _id: 1 })
+        .lean()
+    : [];
+  const found = new Set(rows.map((row: any) => String(row._id)));
+  if (rawIds.some((id) => !found.has(id))) {
+    return { error: "One of those products is no longer available." };
+  }
+
+  await Setting.updateOne(
+    { _id: STOCK_CLEARANCE_ENABLED_KEY },
+    { $set: { value: enabled ? "1" : "0" } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: STOCK_CLEARANCE_PRODUCTS_KEY },
+    { $set: { value: JSON.stringify(rawIds.slice(0, 2)) } },
+    { upsert: true },
+  );
+
+  revalidatePath("/", "layout");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/promotions");
+  redirect("/admin/promotions?saved=1");
+}
+
+/* ----------------------------- admin profile --------------------------- */
 export async function saveAdminProfile(
   _prev: AdminState,
   formData: FormData,

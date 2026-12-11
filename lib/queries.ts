@@ -7,13 +7,16 @@ import {
   CATALOG_PAGE_SIZE,
   NEW_ARRIVALS_LIMIT,
   RELATED_PRODUCTS_LIMIT,
+  STORE_DATE_LOCALE,
 } from "./config";
 import {
   Category as CategoryModel,
   LedgerEntry as LedgerEntryModel,
   ManualReceipt as ManualReceiptModel,
+  NotebookEntry as NotebookEntryModel,
   Order as OrderModel,
   OrderItem as OrderItemModel,
+  PageView as PageViewModel,
   Product as ProductModel,
   ProductColor as ProductColorModel,
   ProductVariant as ProductVariantModel,
@@ -24,6 +27,7 @@ import {
   isObjectId,
   ledgerEntryDTO,
   manualReceiptDTO,
+  notebookEntryDTO,
   orderDTO,
   orderItemDTO,
   productColorDTO,
@@ -33,10 +37,15 @@ import {
   stockMoveDTO,
 } from "./models";
 import type {
+  AdminReview,
+  AnalyticsDailyPoint,
+  AnalyticsSummary,
   Category,
   CategoryNode,
+  CartSuggestion,
   LedgerEntry,
   ManualReceipt,
+  NotebookEntry,
   Order,
   OrderItem,
   Product,
@@ -47,7 +56,7 @@ import type {
   Review,
   StockMove,
 } from "./types";
-import { STORE_TIME_ZONE } from "./utils";
+import { parseSizes, STORE_TIME_ZONE } from "./utils";
 
 /* ------------------------------- helpers ------------------------------- */
 
@@ -404,6 +413,64 @@ export async function getNewArrivals(
   return decorateProducts(docs);
 }
 
+/** Decorated products for specific IDs, keeping the requested order. */
+export async function getProductsForCardsByIds(
+  ids: string[],
+): Promise<ProductWithCategory[]> {
+  const unique = [...new Set(ids.filter(isObjectId))];
+  if (unique.length === 0) return [];
+
+  await ready();
+  const docs = await ProductModel.find({
+    status: "active",
+    _id: { $in: unique.map(oid) },
+  }).lean();
+  const byId = new Map(docs.map((doc: any) => [String(doc._id), doc]));
+  const ordered = unique
+    .map((id) => byId.get(id))
+    .filter((doc): doc is any => Boolean(doc));
+  return decorateProducts(ordered);
+}
+
+/**
+ * In-stock products for the cart's "Add more for you" strip. Quick-add is only
+ * offered when the product has no size or colour choices.
+ */
+export async function listCartSuggestions(limit = 12): Promise<CartSuggestion[]> {
+  await ready();
+  const docs = await ProductModel.find({ status: "active", stock: { $gt: 0 } })
+    .sort({ position: 1, created_at: -1, _id: -1 })
+    .limit(limit)
+    .lean();
+
+  if (docs.length === 0) return [];
+
+  const ids = docs.map((doc: any) => doc._id);
+  const colorRows = await ProductColorModel.find({ product_id: { $in: ids } })
+    .select({ product_id: 1 })
+    .lean();
+  const colored = new Set(colorRows.map((row: any) => String(row.product_id)));
+
+  return docs
+    .map((doc: any) => {
+      const product = productDTO(doc);
+      if (!product) return null;
+      const sizes = parseSizes(product.sizes);
+      return {
+        id: product.id,
+        name: product.name,
+        slug: product.slug,
+        sku: product.sku,
+        price: product.price,
+        image: product.image,
+        stock: product.stock,
+        low_stock_threshold: product.low_stock_threshold,
+        can_quick_add: sizes.length === 0 && !colored.has(product.id),
+      } satisfies CartSuggestion;
+    })
+    .filter((product): product is CartSuggestion => Boolean(product));
+}
+
 /* -------------------------------- orders -------------------------------- */
 
 export async function getOrderByCode(code: string): Promise<Order | undefined> {
@@ -563,10 +630,423 @@ export async function getRecentStockMoves(
   });
 }
 
+/* ------------------------------- analytics ------------------------------ */
+
+/** YYYY-MM-DD for the store's business day (Asia/Dhaka by default). */
+export function storeDayKey(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: STORE_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+/** Moves a plain YYYY-MM-DD day key by whole days, using UTC date arithmetic. */
+export function shiftDayKey(day: string, delta: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return storeDayKey();
+
+  const date = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])),
+  );
+  date.setUTCDate(date.getUTCDate() + Math.trunc(delta));
+  return date.toISOString().slice(0, 10);
+}
+
+/** Store days start and end at midnight in Dhaka (UTC+06:00, no DST). */
+function storeDayBounds(fromDay: string, toDay: string) {
+  return {
+    start: new Date(`${fromDay}T00:00:00+06:00`).toISOString(),
+    end: new Date(`${toDay}T23:59:59.999+06:00`).toISOString(),
+  };
+}
+
+/** Last path segment of a product URL, ignoring query strings and hashes. */
+function productSlugFromPath(path: string): string {
+  const clean = path.split(/[?#]/)[0].replace(/\/+$/, "");
+  return clean.slice(clean.lastIndexOf("/") + 1);
+}
+
+/* --------------------------- visitor trend chart -------------------------- */
+
+export type VisitorChartMode = "day" | "month" | "year";
+
+export type VisitorChartPoint = {
+  key: string;
+  label: string;
+  visitors: number;
+  pageViews: number;
+};
+
+export type VisitorChart = {
+  mode: VisitorChartMode;
+  value: string;
+  label: string;
+  points: VisitorChartPoint[];
+  totalVisitors: number;
+  totalPageViews: number;
+};
+
+const MONTHS_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+function isChartDay(value: string | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function isChartMonth(value: string | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}$/.test(value)) return false;
+  const month = Number(value.slice(5, 7));
+  return month >= 1 && month <= 12;
+}
+
+function isChartYear(value: string | undefined): value is string {
+  return Boolean(value && /^\d{4}$/.test(value) && Number(value) >= 2000 && Number(value) <= 2100);
+}
+
+function hourLabel(hour: number) {
+  const suffix = hour < 12 ? "AM" : "PM";
+  const display = hour % 12 || 12;
+  return `${display} ${suffix}`;
+}
+
+/**
+ * Visitor line-chart data for a single day (24 hourly points), month (one point
+ * per day) or year (one point per month). Unique visitors are counted with the
+ * same first-party visitor id as the rest of the analytics.
+ */
+export async function getVisitorChart(
+  requestedMode: string | undefined,
+  requestedValue: string | undefined,
+): Promise<VisitorChart> {
+  await ready();
+
+  const today = storeDayKey();
+  const mode: VisitorChartMode =
+    requestedMode === "day" || requestedMode === "year" ? requestedMode : "month";
+
+  let value: string;
+  let fromDay: string;
+  let toDay: string;
+  let label: string;
+
+  if (mode === "day") {
+    value = isChartDay(requestedValue) ? requestedValue : today;
+    fromDay = value;
+    toDay = value;
+    label = new Date(`${value}T12:00:00Z`).toLocaleDateString(STORE_DATE_LOCALE, {
+      timeZone: "UTC",
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  } else if (mode === "month") {
+    value = isChartMonth(requestedValue) ? requestedValue : today.slice(0, 7);
+    const year = Number(value.slice(0, 4));
+    const month = Number(value.slice(5, 7));
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    fromDay = `${value}-01`;
+    toDay = `${value}-${String(lastDay).padStart(2, "0")}`;
+    label = new Date(`${value}-01T12:00:00Z`).toLocaleDateString(STORE_DATE_LOCALE, {
+      timeZone: "UTC",
+      month: "long",
+      year: "numeric",
+    });
+  } else {
+    value = isChartYear(requestedValue) ? requestedValue : today.slice(0, 4);
+    fromDay = `${value}-01-01`;
+    toDay = `${value}-12-31`;
+    label = value;
+  }
+
+  const match = { day: { $gte: fromDay, $lte: toDay } };
+
+  const groupId =
+    mode === "day"
+      ? {
+          $dateToString: {
+            format: "%H",
+            date: "$created_at",
+            timezone: STORE_TIME_ZONE,
+          },
+        }
+      : mode === "year"
+        ? { $substrBytes: ["$day", 5, 2] }
+        : "$day";
+
+  const [rows, totalVisitors, totalPageViews] = await Promise.all([
+    PageViewModel.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: groupId,
+          visitorIds: { $addToSet: "$visitor_id" },
+          pageViews: { $sum: 1 },
+        },
+      },
+      {
+        $project: {
+          visitors: { $size: "$visitorIds" },
+          pageViews: 1,
+        },
+      },
+    ]) as Promise<{ _id: string; visitors: number; pageViews: number }[]>,
+    PageViewModel.distinct("visitor_id", match).then((ids) => ids.length),
+    PageViewModel.countDocuments(match),
+  ]);
+
+  const byKey = new Map(
+    rows.map((row) => [
+      String(row._id),
+      { visitors: Number(row.visitors) || 0, pageViews: Number(row.pageViews) || 0 },
+    ]),
+  );
+
+  let points: VisitorChartPoint[];
+
+  if (mode === "day") {
+    points = Array.from({ length: 24 }, (_, hour) => {
+      const key = String(hour).padStart(2, "0");
+      return {
+        key,
+        label: hourLabel(hour),
+        visitors: byKey.get(key)?.visitors ?? 0,
+        pageViews: byKey.get(key)?.pageViews ?? 0,
+      };
+    });
+  } else if (mode === "month") {
+    const year = Number(value.slice(0, 4));
+    const month = Number(value.slice(5, 7));
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    points = Array.from({ length: lastDay }, (_, index) => {
+      const day = index + 1;
+      const key = `${value}-${String(day).padStart(2, "0")}`;
+      return {
+        key,
+        label: String(day),
+        visitors: byKey.get(key)?.visitors ?? 0,
+        pageViews: byKey.get(key)?.pageViews ?? 0,
+      };
+    });
+  } else {
+    points = MONTHS_SHORT.map((monthLabel, index) => {
+      const key = String(index + 1).padStart(2, "0");
+      return {
+        key: `${value}-${key}`,
+        label: monthLabel,
+        visitors: byKey.get(key)?.visitors ?? 0,
+        pageViews: byKey.get(key)?.pageViews ?? 0,
+      };
+    });
+  }
+
+  return {
+    mode,
+    value,
+    label,
+    points,
+    totalVisitors,
+    totalPageViews,
+  };
+}
+
+export async function getAnalytics(
+  fromDay: string,
+  toDay: string,
+): Promise<AnalyticsSummary> {
+  await ready();
+
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(fromDay) ? fromDay : storeDayKey();
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(toDay) ? toDay : from;
+  const [startDay, endDay] = from > to ? [to, from] : [from, to];
+
+  const match = { day: { $gte: startDay, $lte: endDay } };
+  const { start, end } = storeDayBounds(startDay, endDay);
+
+  const [
+    visitorIds,
+    pageViews,
+    productViews,
+    dailyPageRows,
+    dailyOrderRows,
+    topPageRows,
+    topProductRows,
+    sourceRows,
+    deviceRows,
+  ] = await Promise.all([
+    PageViewModel.distinct("visitor_id", match),
+    PageViewModel.countDocuments(match),
+    PageViewModel.countDocuments({ ...match, path: /^\/product\// }),
+    PageViewModel.aggregate([
+      { $match: match },
+      {
+        $facet: {
+          pageViews: [{ $group: { _id: "$day", n: { $sum: 1 } } }],
+          visitors: [
+            { $group: { _id: { day: "$day", visitor: "$visitor_id" } } },
+            { $group: { _id: "$_id.day", n: { $sum: 1 } } },
+          ],
+        },
+      },
+    ]),
+    OrderModel.aggregate([
+      {
+        $match: {
+          status: { $ne: "cancelled" },
+          created_at: { $gte: start, $lte: end },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: "%Y-%m-%d",
+              date: { $toDate: "$created_at" },
+              timezone: STORE_TIME_ZONE,
+            },
+          },
+          n: { $sum: 1 },
+        },
+      },
+    ]),
+    PageViewModel.aggregate([
+      { $match: match },
+      { $group: { _id: "$path", n: { $sum: 1 } } },
+      { $sort: { n: -1, _id: 1 } },
+      { $limit: 10 },
+    ]),
+    PageViewModel.aggregate([
+      { $match: { ...match, path: /^\/product\/[^/?#]+/ } },
+      { $group: { _id: "$path", n: { $sum: 1 } } },
+      { $sort: { n: -1, _id: 1 } },
+      { $limit: 10 },
+    ]),
+    PageViewModel.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: { $ifNull: ["$referrer_host", "Direct"] },
+          n: { $sum: 1 },
+        },
+      },
+      { $sort: { n: -1, _id: 1 } },
+      { $limit: 10 },
+    ]),
+    PageViewModel.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: { $ifNull: ["$device", "desktop"] },
+          n: { $sum: 1 },
+        },
+      },
+      { $sort: { n: -1, _id: 1 } },
+    ]),
+  ]);
+
+  const pageFacet = (dailyPageRows as any[])[0] ?? {};
+  const viewsByDay = new Map<string, number>();
+  for (const row of (pageFacet.pageViews ?? []) as any[]) {
+    viewsByDay.set(String(row._id), Number(row.n) || 0);
+  }
+  const visitorsByDay = new Map<string, number>();
+  for (const row of (pageFacet.visitors ?? []) as any[]) {
+    visitorsByDay.set(String(row._id), Number(row.n) || 0);
+  }
+  const ordersByDay = new Map<string, number>();
+  for (const row of dailyOrderRows as any[]) {
+    ordersByDay.set(String(row._id), Number(row.n) || 0);
+  }
+
+  const daily: AnalyticsDailyPoint[] = [];
+  let orders = 0;
+  for (let cursor = startDay; cursor <= endDay; cursor = shiftDayKey(cursor, 1)) {
+    const dayOrders = ordersByDay.get(cursor) ?? 0;
+    orders += dayOrders;
+    daily.push({
+      day: cursor,
+      visitors: visitorsByDay.get(cursor) ?? 0,
+      pageViews: viewsByDay.get(cursor) ?? 0,
+      orders: dayOrders,
+    });
+  }
+
+  const productPaths = (topProductRows as any[]).map((row) => ({
+    path: String(row._id),
+    views: Number(row.n) || 0,
+  }));
+  const slugs = [
+    ...new Set(productPaths.map((row) => productSlugFromPath(row.path)).filter(Boolean)),
+  ];
+  const products =
+    slugs.length > 0
+      ? await ProductModel.find({ slug: { $in: slugs } })
+          .select({ name: 1, slug: 1 })
+          .lean()
+      : [];
+  const productNames = new Map<string, string>();
+  for (const product of products as any[]) {
+    productNames.set(String(product.slug), String(product.name ?? ""));
+  }
+
+  return {
+    visitors: visitorIds.length,
+    pageViews,
+    productViews,
+    orders,
+    conversion:
+      visitorIds.length > 0
+        ? Math.round((orders / visitorIds.length) * 1000) / 10
+        : 0,
+    daily,
+    topPages: (topPageRows as any[]).map((row) => ({
+      path: String(row._id),
+      views: Number(row.n) || 0,
+    })),
+    topProducts: productPaths
+      .map((row) => {
+        const slug = productSlugFromPath(row.path);
+        return {
+          slug,
+          name: productNames.get(slug) || null,
+          views: row.views,
+        };
+      })
+      .filter((row) => row.slug),
+    sources: (sourceRows as any[]).map((row) => ({
+      source: String(row._id ?? "Direct").trim() || "Direct",
+      views: Number(row.n) || 0,
+    })),
+    devices: (deviceRows as any[]).map((row) => ({
+      device: String(row._id ?? "desktop").trim() || "desktop",
+      views: Number(row.n) || 0,
+    })),
+  };
+}
+
 /* ------------------------------- dashboard ------------------------------ */
 
 export async function getDashboard() {
   await ready();
+
+  const today = storeDayKey();
+  const monthStart = `${today.slice(0, 8)}01`;
 
   const [
     productCount,
@@ -581,6 +1061,9 @@ export async function getDashboard() {
     recentExpenses,
     recentReceipts,
     manualOrders,
+    visitorsToday,
+    pendingReviews,
+    monthRevenueRows,
   ] = await Promise.all([
     ProductModel.countDocuments(),
     CategoryModel.countDocuments(),
@@ -609,9 +1092,24 @@ export async function getDashboard() {
     LedgerEntryModel.find({ kind: "expense" }).sort({ created_at: -1 }).limit(5).lean(),
     ManualReceiptModel.find().sort({ created_at: -1 }).limit(5).lean(),
     ManualReceiptModel.countDocuments(),
+    PageViewModel.distinct("visitor_id", { day: today }).then((ids) => ids.length),
+    ReviewModel.countDocuments({ status: "pending" }),
+    OrderModel.aggregate([
+      {
+        $match: {
+          status: { $ne: "cancelled" },
+          created_at: {
+            $gte: new Date(`${monthStart}T00:00:00+06:00`).toISOString(),
+            $lte: new Date().toISOString(),
+          },
+        },
+      },
+      { $group: { _id: null, n: { $sum: "$total" } } },
+    ]),
   ]);
 
   const revenue = Number((revenueRows as any[])[0]?.n) || 0;
+  const revenueThisMonth = Number((monthRevenueRows as any[])[0]?.n) || 0;
   const itemCounts = await orderItemCounts(recentOrders.map((doc: any) => doc._id));
 
   return {
@@ -630,6 +1128,9 @@ export async function getDashboard() {
     recentExpenses: recentExpenses.map((doc) => ledgerEntryDTO(doc) as LedgerEntry),
     recentReceipts: recentReceipts.map((doc) => manualReceiptDTO(doc) as ManualReceipt),
     manualOrders,
+    visitorsToday,
+    pendingReviews,
+    revenueThisMonth,
   };
 }
 
@@ -851,15 +1352,90 @@ export async function listReviews(): Promise<Review[]> {
   return docs.map((doc) => reviewDTO(doc) as Review);
 }
 
+/** Visible homepage testimonials only — product reviews live on product pages. */
 export async function listActiveReviews(limit = 6): Promise<Review[]> {
   await ready();
 
-  const docs = await ReviewModel.find({ is_active: 1 })
+  const docs = await ReviewModel.find({
+    is_active: 1,
+    product_id: null,
+    status: { $ne: "pending" },
+  })
     .sort({ position: 1, created_at: 1 })
     .limit(limit)
     .lean();
 
   return docs.map((doc) => reviewDTO(doc) as Review);
+}
+
+/** Published, visible reviews for one product, newest first. */
+export async function listProductReviews(productId: string): Promise<Review[]> {
+  if (!isObjectId(productId)) return [];
+
+  await ready();
+  const docs = await ReviewModel.find({
+    product_id: oid(productId),
+    status: "published",
+    is_active: 1,
+  })
+    .sort({ created_at: -1 })
+    .lean();
+
+  return docs.map((doc) => reviewDTO(doc) as Review);
+}
+
+/** Joins each review with its product's name/slug for the admin console. */
+async function withProductInfo(docs: any[]): Promise<AdminReview[]> {
+  const reviews = docs.map((doc) => reviewDTO(doc) as Review);
+  const productIds = [
+    ...new Set(
+      reviews
+        .map((review) => review.product_id)
+        .filter((id): id is string => !!id && isObjectId(id)),
+    ),
+  ];
+
+  const productMap = new Map<string, { name: string; slug: string }>();
+  if (productIds.length > 0) {
+    const products = await ProductModel.find({
+      _id: { $in: productIds.map(oid) },
+    })
+      .select({ name: 1, slug: 1 })
+      .lean();
+    for (const product of products) {
+      productMap.set(String(product._id), {
+        name: product.name,
+        slug: product.slug,
+      });
+    }
+  }
+
+  return reviews.map((review) => {
+    const product = review.product_id ? productMap.get(review.product_id) : undefined;
+    return {
+      ...review,
+      product_name: product?.name ?? null,
+      product_slug: product?.slug ?? null,
+    };
+  });
+}
+
+export async function listAdminReviews(): Promise<AdminReview[]> {
+  await ready();
+
+  const docs = await ReviewModel.find().sort({ created_at: -1 }).lean();
+  return withProductInfo(docs);
+}
+
+export async function getAdminReviewById(id: string): Promise<AdminReview | undefined> {
+  if (!isObjectId(id)) return undefined;
+
+  await ready();
+  const doc = await ReviewModel.findById(id).lean();
+  if (!doc) return undefined;
+
+  const [review] = await withProductInfo([doc]);
+  return review;
 }
 
 export async function getReviewById(id: string): Promise<Review | undefined> {
@@ -868,6 +1444,25 @@ export async function getReviewById(id: string): Promise<Review | undefined> {
   await ready();
   const doc = await ReviewModel.findById(id).lean();
   return doc ? (reviewDTO(doc) as Review) : undefined;
+}
+
+/* -------------------------------- notebook ------------------------------ */
+
+export async function listNotebookEntries(limit = 180): Promise<NotebookEntry[]> {
+  await ready();
+  const docs = await NotebookEntryModel.find()
+    .sort({ day: -1 })
+    .limit(limit)
+    .lean();
+  return docs.map((doc) => notebookEntryDTO(doc) as NotebookEntry);
+}
+
+export async function getNotebookEntryByDay(
+  day: string,
+): Promise<NotebookEntry | undefined> {
+  await ready();
+  const doc = await NotebookEntryModel.findOne({ day }).lean();
+  return notebookEntryDTO(doc) as NotebookEntry | undefined;
 }
 
 /* -------------------------------- settings ------------------------------ */

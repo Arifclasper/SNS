@@ -84,7 +84,7 @@ export function ReviewGallery({ photos }: { photos: ReviewPhoto[] }) {
             />
             <span
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-ink/45 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+              className="absolute inset-0 bg-gradient-to-t from-strong/45 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
             />
             <span className="absolute inset-x-2 bottom-2 truncate text-left text-[11px] font-semibold text-white opacity-0 transition-opacity duration-300 group-hover:opacity-100 group-focus-visible:opacity-100">
               {photo.name}
@@ -99,7 +99,7 @@ export function ReviewGallery({ photos }: { photos: ReviewPhoto[] }) {
           aria-modal="true"
           aria-label={`Photo ${(openIndex ?? 0) + 1} of ${photos.length} from ${active.name}`}
           onClick={close}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/85 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-strong/85 p-4 backdrop-blur-md"
         >
           <button
             ref={closeRef}

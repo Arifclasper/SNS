@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { isObjectId } from "@/lib/models";
 import { createOrder } from "@/lib/orders";
 import type { DeliveryZone } from "@/lib/delivery";
@@ -8,6 +7,10 @@ import type { DeliveryZone } from "@/lib/delivery";
 export type CheckoutState = {
   error?: string;
   fields?: Record<string, string>;
+  ok?: true;
+  token?: string;
+  code?: string;
+  total?: number;
 };
 
 export async function placeOrder(
@@ -64,5 +67,10 @@ export async function placeOrder(
   const result = await createOrder({ ...raw, items });
   if (!result.ok) return { error: result.error };
 
-  redirect(`/order/${encodeURIComponent(result.token)}?placed=1`);
+  return {
+    ok: true,
+    token: result.token,
+    code: result.code,
+    total: result.total,
+  };
 }

@@ -3,6 +3,17 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
+  async redirects() {
+    return [
+      {
+        // Send the old *.vercel.app production host to the custom domain.
+        source: "/:path*",
+        has: [{ type: "host", value: "snscollection.vercel.app" }],
+        destination: "https://snscollection.com.bd/:path*",
+        statusCode: 301,
+      },
+    ];
+  },
   // Mongoose/libmongodb, Cloudinary and PDFKit ship Node-only code (native
   // bindings / dynamic requires), so keep them outside the server bundle.
   serverExternalPackages: ["mongoose", "mongodb", "cloudinary", "pdfkit"],

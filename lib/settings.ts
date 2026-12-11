@@ -27,10 +27,23 @@ export type StoreContact = {
   bkash: string;
   bkashHref: string;
   bkashDisplay: string;
+  /** Nagad receiver, international digits. Empty hides the Nagad option. */
+  nagad: string;
+  nagadHref: string;
+  nagadDisplay: string;
+  /** Owner master switch for bKash/Nagad payments. */
+  onlinePaymentEnabled: boolean;
   bookingAmount: number;
   facebook: string;
   instagram: string;
   youtube: string;
+};
+
+export type FooterContent = {
+  helpLines: string[];
+  orderingHeading: string;
+  orderingText: string;
+  orderingButtonLabel: string;
 };
 
 /** Digits only, `00`-prefixed numbers are trimmed to the country code. */
@@ -79,8 +92,10 @@ export function storeContact(
 ): StoreContact {
   const phone = normalizePhone(pick(settings, "store_phone") || STORE_PHONE);
   const bkash = normalizePhone(pick(settings, "bkash_number") || phone || BOOKING_PHONE);
+  const nagad = normalizePhone(pick(settings, "nagad_number"));
   const whatsapp = normalizePhone(pick(settings, "whatsapp_number") || phone);
   const amount = Number(pick(settings, "booking_amount"));
+  const paymentSetting = settings.online_payment_enabled;
 
   return {
     phone,
@@ -92,11 +107,64 @@ export function storeContact(
     bkash,
     bkashHref: `+${bkash}`,
     bkashDisplay: formatPhone(bkash),
+    nagad,
+    nagadHref: nagad ? `+${nagad}` : "",
+    nagadDisplay: formatPhone(nagad),
+    onlinePaymentEnabled:
+      paymentSetting === undefined ? true : paymentSetting.trim() !== "0",
     bookingAmount:
       Number.isFinite(amount) && amount > 0 ? Math.trunc(amount) : BOOKING_AMOUNT,
     facebook: httpUrl(pick(settings, "facebook_url")),
     instagram: httpUrl(pick(settings, "instagram_url")),
     youtube: httpUrl(pick(settings, "youtube_url")),
   };
+}
+
+const FOOTER_DEFAULTS = {
+  footer_help_1: "Cash on delivery",
+  footer_help_2: "Delivery in 2–4 days",
+  footer_help_3: "7-day exchange",
+  footer_help_4: "",
+  footer_ordering_heading: "Ordering",
+  footer_ordering_text:
+    "Place your order online and we will call to confirm before dispatch. Pay the courier when it arrives.",
+  footer_ordering_cta: "Start shopping",
+} as const;
+
+/**
+ * Footer copy resolved from settings. A missing key falls back to its default;
+ * an existing blank value stays blank so the owner can hide that piece.
+ */
+function footerValue(
+  settings: Record<string, string | undefined>,
+  key: keyof typeof FOOTER_DEFAULTS,
+): string {
+  const value = settings[key];
+  return value === undefined ? FOOTER_DEFAULTS[key] : value.trim();
+}
+
+export function footerContent(
+  settings: Record<string, string | undefined>,
+): FooterContent {
+  return {
+    helpLines: [
+      footerValue(settings, "footer_help_1"),
+      footerValue(settings, "footer_help_2"),
+      footerValue(settings, "footer_help_3"),
+      footerValue(settings, "footer_help_4"),
+    ],
+    orderingHeading: footerValue(settings, "footer_ordering_heading"),
+    orderingText: footerValue(settings, "footer_ordering_text"),
+    orderingButtonLabel: footerValue(settings, "footer_ordering_cta"),
+  };
+}
+
+/** How many products the cart's "Add more for you" strip may show (1-4). */
+export function cartSuggestionCount(
+  settings: Record<string, string | undefined>,
+): number {
+  const value = Number(settings.cart_suggestions_count);
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(4, Math.max(1, Math.trunc(value)));
 }
 

@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { BookingReminder } from "./BookingReminder";
+import { CartSuggestions } from "./CartSuggestions";
 import { useCart } from "./CartProvider";
 import { QuantityStepper } from "./QuantityStepper";
 import { ProductArt } from "./ProductArt";
 import { cartLineKey, money } from "@/lib/utils";
 import { shippingForZone, type DeliveryFees } from "@/lib/delivery";
 import type { StoreContact } from "@/lib/settings";
+import type { CartSuggestion } from "@/lib/types";
 
 function TrashIcon() {
   return (
@@ -31,7 +33,17 @@ function TrashIcon() {
   );
 }
 
-export function CartView({ fees, contact }: { fees: DeliveryFees; contact: StoreContact }) {
+export function CartView({
+  fees,
+  contact,
+  suggestions,
+  suggestionLimit,
+}: {
+  fees: DeliveryFees;
+  contact: StoreContact;
+  suggestions: CartSuggestion[];
+  suggestionLimit: number;
+}) {
   const { lines, ready, setQty, remove, subtotal } = useCart();
 
   if (!ready) {
@@ -128,6 +140,10 @@ export function CartView({ fees, contact }: { fees: DeliveryFees; contact: Store
             </div>
             );
           })}
+          <CartSuggestions
+            suggestions={suggestions}
+            limit={suggestionLimit}
+          />
         </div>
 
         <aside>

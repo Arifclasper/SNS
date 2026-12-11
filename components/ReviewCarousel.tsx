@@ -369,7 +369,7 @@ export function ReviewCarousel({ reviews }: { reviews: Review[] }) {
                   onClick={() => setFilter(option.value)}
                   className={`rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
                     isActive
-                      ? "border-brand bg-brand text-white shadow-sm"
+                      ? "border-brand bg-brand text-on-brand shadow-sm"
                       : "border-line-strong bg-surface text-ink-soft hover:border-brand hover:text-brand"
                   }`}
                 >
@@ -510,7 +510,7 @@ export function ReviewCarousel({ reviews }: { reviews: Review[] }) {
                       {index === 2 && photos.length > 3 && (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-0 flex items-center justify-center bg-ink/55 text-[11px] font-semibold text-white"
+                          className="absolute inset-0 flex items-center justify-center bg-strong/55 text-[11px] font-semibold text-on-strong"
                         >
                           +{photos.length - 3}
                         </span>
@@ -545,7 +545,7 @@ export function ReviewCarousel({ reviews }: { reviews: Review[] }) {
           aria-hidden={isLightboxOpen || undefined}
           aria-labelledby={modalTitleId}
           onClick={closeReview}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-strong/70 p-0 backdrop-blur-sm sm:items-center sm:p-6"
         >
           <div
             ref={modalPanelRef}
@@ -637,7 +637,7 @@ export function ReviewCarousel({ reviews }: { reviews: Review[] }) {
           aria-modal="true"
           aria-label={`Photo ${lightboxIndex + 1} of ${lightboxPhotos.length} from ${lightboxReview.name}`}
           onClick={closeLightbox}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/90 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-strong/90 p-4 backdrop-blur-md"
         >
           <button
             ref={lightboxCloseRef}

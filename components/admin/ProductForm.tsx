@@ -533,6 +533,38 @@ export function ProductForm({
               </p>
             </div>
           </div>
+
+          <div className="mt-4">
+            <label htmlFor="notice" className="label">
+              Product note <span className="font-normal text-muted">(optional)</span>
+            </label>
+            <textarea
+              id="notice"
+              name="notice"
+              rows={2}
+              maxLength={200}
+              defaultValue={product?.notice ?? ""}
+              className="input"
+              placeholder="e.g. This product has a special 2-year warranty."
+              aria-invalid={state.fields?.notice ? "true" : undefined}
+            />
+            <ErrorText message={state.fields?.notice} />
+
+            <label className="mt-3 flex items-start gap-2 text-[12px] text-ink-soft">
+              <input
+                type="checkbox"
+                name="notice_enabled"
+                defaultChecked={product ? product.notice_enabled : true}
+                className="h-4 w-4 accent-brand"
+              />
+              <span>Show this note under the price on the product page.</span>
+            </label>
+
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Two short lines at most. The note appears only when this box is ticked and the field
+              has text.
+            </p>
+          </div>
         </section>
 
         <section className="card p-5">
@@ -950,7 +982,7 @@ export function ProductForm({
               className="input"
             >
               <option value="active">Active — visible in store</option>
-              <option value="draft">Draft — hidden from store</option>
+              <option value="draft">Inactive — hidden from store</option>
             </select>
           </div>
         </section>

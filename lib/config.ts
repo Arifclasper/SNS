@@ -69,7 +69,7 @@ export const STORE_ADDRESS = text(
 /** Canonical public address of the deployment, used for absolute metadata URLs. */
 export const SITE_URL = text(
   process.env.NEXT_PUBLIC_SITE_URL,
-  "https://snscollection.vercel.app",
+  "https://snscollection.com.bd",
 ).replace(/\/+$/, "");
 
 export const CURRENCY_SYMBOL = text(process.env.NEXT_PUBLIC_CURRENCY_SYMBOL, "৳");

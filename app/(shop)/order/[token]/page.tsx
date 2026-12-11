@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AutoReceiptDownload } from "@/components/AutoReceiptDownload";
 import { ClearCart } from "@/components/ClearCart";
+import { OrderPaymentPanel } from "@/components/OrderPaymentPanel";
 import { OrderStatusTimeline } from "@/components/OrderStatusTimeline";
 import { PaymentNotice } from "@/components/PaymentNotice";
+import { ReceiptDownload } from "@/components/ReceiptDownload";
 import { getOrderByToken, getOrderItems, getSettings } from "@/lib/queries";
 import { storeContact } from "@/lib/settings";
 import {
@@ -21,7 +22,7 @@ export default async function OrderPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ placed?: string }>;
+  searchParams: Promise<{ placed?: string; pay?: string }>;
 }) {
   const { token } = await params;
   const { placed } = await searchParams;
@@ -33,6 +34,22 @@ export default async function OrderPage({
   const settings = await getSettings();
   const contact = storeContact(settings);
   const lastUpdated = order.updated_at || order.created_at;
+
+  const paymentMethodLabel =
+    order.payment_method === "bkash"
+      ? "bKash"
+      : order.payment_method === "nagad"
+        ? "Nagad"
+        : "Cash on delivery";
+  const paidAmount =
+    order.payment_status !== "due" ? order.payment_amount ?? 0 : 0;
+  const remaining = Math.max(0, order.total - paidAmount);
+  const paymentPill =
+    order.payment_status === "paid"
+      ? { label: "Paid", className: "bg-success-soft text-success" }
+      : order.payment_status === "pending"
+        ? { label: "Pending verification", className: "bg-warning-soft text-warning" }
+        : { label: "Unpaid", className: "bg-raised text-muted" };
 
   return (
     <div className="mx-auto max-w-[760px] px-5 py-14">
@@ -57,9 +74,41 @@ export default async function OrderPage({
         </p>
       </div>
 
-      <div className="mt-8">
-        <PaymentNotice contact={contact} orderCode={order.code} />
-      </div>
+      {order.payment_status === "paid" ? (
+        <div className="mt-8 rounded-[14px] bg-success-soft px-5 py-4">
+          <p className="text-[13px] font-semibold text-success">
+            Payment received — thank you
+          </p>
+          <p className="mt-0.5 text-[12px] font-medium text-success">
+            {paymentMethodLabel} · {money(order.payment_amount ?? order.total)}
+          </p>
+        </div>
+      ) : contact.onlinePaymentEnabled ? (
+        <>
+          <div className="mt-8">
+            <PaymentNotice contact={contact} orderCode={order.code} />
+          </div>
+          <div className="mt-4" id="pay">
+            <OrderPaymentPanel
+              token={order.public_token ?? token}
+              total={order.total}
+              bookingAmount={contact.bookingAmount}
+              bkashDisplay={contact.bkashDisplay}
+              nagadDisplay={contact.nagadDisplay}
+              nagadEnabled={Boolean(contact.nagad)}
+              paymentStatus={order.payment_status}
+              initialOpen={false}
+            />
+          </div>
+        </>
+      ) : null}
+
+      <ReceiptDownload
+        token={order.public_token ?? token}
+        code={order.code}
+        trackingId={order.tracking_id}
+        step={contact.onlinePaymentEnabled ? 3 : null}
+      />
 
       <div className="mt-10 card overflow-hidden">
         <div className="border-b border-line bg-raised px-5 py-3">
@@ -110,29 +159,51 @@ export default async function OrderPage({
             <dt className="text-muted">Delivery</dt>
             <dd className="tabular-nums">{order.shipping === 0 ? "Free" : money(order.shipping)}</dd>
           </div>
+          <div className="flex items-center justify-between">
+            <dt className="text-muted">Payment</dt>
+            <dd>
+              <span className={`pill ${paymentPill.className}`}>{paymentPill.label}</span>
+            </dd>
+          </div>
+          {paidAmount > 0 && (
+            <div className="flex justify-between">
+              <dt className="text-muted">
+                {order.payment_status === "pending" ? "Submitted" : "Paid"}
+              </dt>
+              <dd className="tabular-nums">{money(paidAmount)}</dd>
+            </div>
+          )}
           <div className="flex items-baseline justify-between border-t border-line pt-2">
-            <dt className="font-medium">Total to pay on delivery</dt>
+            <dt className="font-medium">
+              {paidAmount > 0 ? "Remaining on delivery" : "Total to pay on delivery"}
+            </dt>
             <dd className="font-display text-xl font-semibold tabular-nums">
-              {money(order.total)}
+              {money(paidAmount > 0 ? remaining : order.total)}
             </dd>
           </div>
         </dl>
       </div>
 
-      <AutoReceiptDownload
-        token={order.public_token ?? token}
-        code={order.code}
-        auto={placed === "1"}
-      />
-
       <div className="mt-8 grid gap-4 sm:grid-cols-3">
         {[
           ["1", "We call you", "Within a few hours during shop time to confirm."],
           ["2", "We pack and ship", "Courier picks it up the same or next day."],
-          ["3", "You pay on arrival", "Cash to the courier. Inspect before you pay."],
+          [
+            "3",
+            order.payment_status === "paid" && remaining <= 0
+              ? "Already paid"
+              : paidAmount > 0
+                ? "Pay the rest on arrival"
+                : "You pay on arrival",
+            order.payment_status === "paid" && remaining <= 0
+              ? "No payment is needed on delivery."
+              : paidAmount > 0
+                ? `Pay the remaining ${money(remaining)} to the courier.`
+                : "Cash to the courier. Inspect before you pay.",
+          ],
         ].map(([step, title, body]) => (
           <div key={step} className="rounded-[6px] border border-line p-4">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-on-brand">
               {step}
             </span>
             <h3 className="mt-2 text-[13px] font-semibold text-ink">{title}</h3>

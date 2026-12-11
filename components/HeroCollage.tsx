@@ -5,7 +5,7 @@ import { useEffect, useState, type FocusEvent } from "react";
 import { ProductArt } from "./ProductArt";
 import type { ResolvedHeroBox } from "@/lib/hero";
 
-const AUTOPLAY_MS = 1500;
+const AUTOPLAY_MS = 2000;
 
 export function HeroCollage({
   offer,
@@ -78,7 +78,7 @@ export function HeroCollage({
         <ProductArt
           name={offer.name}
           image={offer.image}
-          sizes="(min-width:1024px) 30vw, 100vw"
+          sizes="(min-width:1024px) 30vw, 60vw"
           priority
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
@@ -106,7 +106,7 @@ export function HeroCollage({
         <ProductArt
           name={upcoming.name}
           image={upcoming.image}
-          sizes="(min-width:1024px) 20vw, 50vw"
+          sizes="(min-width:1024px) 20vw, 40vw"
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
         <div className="absolute inset-x-0 bottom-0 p-3.5">
@@ -138,10 +138,15 @@ export function HeroCollage({
             <ProductArt
               name={slide.name}
               image={slide.image}
-              sizes="(min-width:1024px) 20vw, 50vw"
+              sizes="(min-width:1024px) 20vw, 40vw"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
             <div className="absolute inset-x-0 bottom-0 p-3.5 pb-8">
+              {slide.badge && (
+                <span className="mb-1.5 inline-block rounded-[3px] bg-white/15 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur">
+                  {slide.badge}
+                </span>
+              )}
               <p className="line-clamp-2 text-[12px] font-medium text-white">{slide.title}</p>
             </div>
           </Link>

@@ -110,7 +110,7 @@ export function OrderStatusTimeline({
                 <span
                   className={cx(
                     "flex h-8 w-8 items-center justify-center rounded-full border-2 text-[11px] font-semibold",
-                    complete && "border-brand bg-brand text-white",
+                    complete && "border-brand bg-brand text-on-brand",
                     current &&
                       "border-brand bg-surface text-brand ring-4 ring-brand-soft",
                     !complete &&

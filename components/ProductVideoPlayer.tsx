@@ -649,13 +649,13 @@ export function ProductVideoPlayer({
             className="group absolute inset-0 flex items-center justify-center"
             aria-label={`Play ${title}`}
           >
-            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-brand shadow-[0_12px_34px_-12px_rgba(14,17,22,0.65)] transition-transform duration-200 group-hover:scale-105">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-strong shadow-[0_12px_34px_-12px_rgba(14,17,22,0.65)] transition-transform duration-200 group-hover:scale-105">
               <PlayIcon size={24} />
             </span>
           </button>
         </>
       ) : error ? (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-ink px-6 text-center text-white">
+        <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-strong px-6 text-center text-white">
           <p className="text-[13px] text-white/80">This video could not be played.</p>
           <a
             href={source.src}
@@ -777,7 +777,7 @@ export function ProductVideoPlayer({
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[18px] leading-none text-ink shadow-sm transition-colors hover:bg-white"
+          className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[18px] leading-none text-strong shadow-sm transition-colors hover:bg-white"
           aria-label="Close video"
         >
           ×

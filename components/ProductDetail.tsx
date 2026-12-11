@@ -1,11 +1,23 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRef, useState, type TouchEvent } from "react";
 import { AddToCart, type ColorChoice, type VariantChoice } from "./AddToCart";
 import { ProductArt } from "./ProductArt";
-import { ProductVideoPlayer } from "./ProductVideoPlayer";
 import { resolveVideoSource } from "@/lib/video";
 import { discountPercent, money } from "@/lib/utils";
+
+const ProductVideoPlayer = dynamic(
+  () => import("./ProductVideoPlayer").then((m) => m.ProductVideoPlayer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center bg-strong text-[12px] text-on-strong">
+        Loading video…
+      </div>
+    ),
+  },
+);
 
 type DetailProduct = {
   id: string;
@@ -13,6 +25,8 @@ type DetailProduct = {
   slug: string;
   sku: string;
   description: string;
+  notice: string;
+  notice_enabled: boolean;
   price: number;
   compare_at_price: number | null;
   image: string | null;
@@ -152,13 +166,13 @@ export function ProductDetail({
               priority
             />
             {off !== null && (
-              <span className="absolute left-4 top-4 rounded-full bg-brand px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm">
+              <span className="absolute left-4 top-4 rounded-full bg-brand px-3 py-1.5 text-[12px] font-semibold text-on-brand shadow-sm">
                 −{off}% today
               </span>
             )}
             {totalStock <= 0 && (
               <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-[2px]">
-                <span className="rounded-full border border-brand bg-white px-4 py-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-brand">
+                <span className="rounded-full border border-strong bg-white px-4 py-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-strong">
                   Sold out
                 </span>
               </div>
@@ -167,7 +181,7 @@ export function ProductDetail({
         )}
         {!showVideo && swipeColorIds.length > 1 && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center sm:hidden">
-            <span className="rounded-full bg-white/85 px-3 py-1 text-[10px] font-medium text-ink-soft shadow-sm backdrop-blur">
+            <span className="rounded-full bg-white/85 px-3 py-1 text-[10px] font-medium text-strong shadow-sm backdrop-blur">
               ‹ Swipe for colours ›
             </span>
           </div>
@@ -198,6 +212,13 @@ export function ProductDetail({
             </>
           )}
         </div>
+
+        {product.notice_enabled && product.notice.trim() && (
+          <div className="mt-4 flex items-start gap-2 rounded-[6px] border border-brand/20 bg-brand-soft px-3 py-2 text-[13px] font-medium leading-relaxed text-brand-ink">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            <span className="whitespace-pre-line">{product.notice}</span>
+          </div>
+        )}
 
         <p className="mt-6 max-w-[52ch] text-[14px] leading-relaxed text-ink-soft">
           {product.description}

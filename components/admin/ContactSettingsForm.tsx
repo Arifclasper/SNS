@@ -17,6 +17,8 @@ export type ContactSettingsValues = {
   storePhone: string;
   storeAddress: string;
   bkashNumber: string;
+  nagadNumber: string;
+  onlinePaymentsEnabled: boolean;
   whatsappNumber: string;
   bookingAmount: string;
   facebookUrl: string;
@@ -28,6 +30,8 @@ export function ContactSettingsForm({
   storePhone,
   storeAddress,
   bkashNumber,
+  nagadNumber,
+  onlinePaymentsEnabled,
   whatsappNumber,
   bookingAmount,
   facebookUrl,
@@ -126,6 +130,41 @@ export function ContactSettingsForm({
           />
           <p className="mt-1 text-[11px] text-muted">
             Used by the WhatsApp button in the header and footer.
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor="nagad_number" className="label">
+            Nagad number
+          </label>
+          <input
+            id="nagad_number"
+            name="nagad_number"
+            type="tel"
+            defaultValue={nagadNumber}
+            className="input tabular-nums"
+            placeholder="+8801XXXXXXXXX"
+          />
+          <p className="mt-1 text-[11px] text-muted">
+            Optional. When set, Nagad appears next to bKash everywhere. Leave blank to hide Nagad.
+          </p>
+        </div>
+        <div className="sm:pt-7">
+          <label
+            htmlFor="online_payments_enabled"
+            className="flex items-start gap-2 text-[13px] font-medium text-ink-soft"
+          >
+            <input
+              id="online_payments_enabled"
+              name="online_payments_enabled"
+              type="checkbox"
+              defaultChecked={onlinePaymentsEnabled}
+              className="mt-0.5 h-4 w-4 accent-brand"
+            />
+            Accept bKash/Nagad online payments
+          </label>
+          <p className="mt-1 pl-6 text-[11px] leading-relaxed text-muted">
+            Turn this off to hide all customer pay options (booking money, full payment, nagad).
           </p>
         </div>
 
