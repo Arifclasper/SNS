@@ -102,7 +102,7 @@ export async function saveCourierCompanies(
  * names survive); there is no free-text "Other" fallback. A courier requires a
  * tracking number, while "Not assigned" may be saved with or without one.
  */
-export async function saveOrderTrackingCustom(formData: FormData): Promise<void> {
+async function persistOrderTracking(formData: FormData): Promise<string> {
   await requireAdmin();
   await ready();
 
@@ -118,7 +118,6 @@ export async function saveOrderTrackingCustom(formData: FormData): Promise<void>
     .slice(0, MAX_COURIER_NAME_LENGTH);
   const tracking =
     String(formData.get("tracking_id") ?? "").trim().slice(0, 64) || null;
-  const intent = String(formData.get("intent") ?? "save");
 
   const companies = parseCourierCompanies(await getSettings());
   const currentCourier = (order.courier ?? "").trim();
@@ -155,10 +154,16 @@ export async function saveOrderTrackingCustom(formData: FormData): Promise<void>
   if (order.public_token) revalidatePath(`/order/${order.public_token}`);
   revalidatePath("/", "layout");
 
-  if (intent === "print") {
-    // The detail page starts the mini-receipt download once it re-renders.
-    redirect(`/admin/orders/${id}?saved=1&print=1`);
-  }
+  return id;
+}
 
+export async function saveOrderTrackingCustom(formData: FormData): Promise<void> {
+  const id = await persistOrderTracking(formData);
   redirect(`/admin/orders/${id}?saved=1`);
+}
+
+export async function saveOrderTrackingAndPrint(formData: FormData): Promise<void> {
+  const id = await persistOrderTracking(formData);
+  // The detail page starts the mini-receipt download once it re-renders.
+  redirect(`/admin/orders/${id}?saved=1&print=1`);
 }

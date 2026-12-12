@@ -2717,9 +2717,15 @@ export async function createManualReceipt(
 
   const subtotal = Math.round(items.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
   const fees = deliveryFees(settings);
+  const rawDeliveryZone = String(formData.get("delivery_zone") ?? "dhaka");
   const deliveryZone =
-    String(formData.get("delivery_zone") ?? "dhaka") === "outside" ? "outside" : "dhaka";
-  const deliveryFee = shippingForZone(fees, deliveryZone, subtotal);
+    rawDeliveryZone === "free"
+      ? "free"
+      : rawDeliveryZone === "outside"
+        ? "outside"
+        : "dhaka";
+  const deliveryFee =
+    deliveryZone === "free" ? 0 : shippingForZone(fees, deliveryZone, subtotal);
   const total = Math.round((subtotal + deliveryFee) * 100) / 100;
 
   const now = new Date();
@@ -2993,9 +2999,15 @@ export async function updateManualReceipt(
 
   const subtotal = Math.round(lines.reduce((sum, line) => sum + line.amount, 0) * 100) / 100;
   const fees = deliveryFees(settings);
+  const rawDeliveryZone = String(formData.get("delivery_zone") ?? "dhaka");
   const deliveryZone =
-    String(formData.get("delivery_zone") ?? "dhaka") === "outside" ? "outside" : "dhaka";
-  const deliveryFee = shippingForZone(fees, deliveryZone, subtotal);
+    rawDeliveryZone === "free"
+      ? "free"
+      : rawDeliveryZone === "outside"
+        ? "outside"
+        : "dhaka";
+  const deliveryFee =
+    deliveryZone === "free" ? 0 : shippingForZone(fees, deliveryZone, subtotal);
   const total = Math.round((subtotal + deliveryFee) * 100) / 100;
 
   const now = new Date().toISOString();

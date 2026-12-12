@@ -1103,6 +1103,15 @@ export async function renderOrderReceipt({
   );
 }
 
+/** Printed/manual-receipt label for the saved delivery zone. */
+function manualDeliveryZoneLabel(zone: ManualReceipt["delivery_zone"]) {
+  return zone === "free"
+    ? "Free delivery"
+    : zone === "outside"
+      ? "Outside Dhaka"
+      : "Inside Dhaka";
+}
+
 /**
  * Owner-created receipt for a walk-in or offline customer. The tracking number
  * is the most prominent field; the system receipt number stays small.
@@ -1197,7 +1206,7 @@ export async function renderManualReceipt({
         .fontSize(11)
         .fillColor(COLORS.ink)
         .text(
-          receipt.delivery_zone === "outside" ? "Outside Dhaka" : "Inside Dhaka",
+          manualDeliveryZoneLabel(receipt.delivery_zone),
           metaX + 14,
           cardTop + 28,
           { width: metaWidth - 28 },
@@ -2639,13 +2648,13 @@ export async function renderManualReceiptMini({
         ctx,
         y,
         "Delivery",
-        receipt.delivery_zone === "outside" ? "Outside Dhaka" : "Inside Dhaka",
+        manualDeliveryZoneLabel(receipt.delivery_zone),
       );
       y += 6;
 
       const deliveryAddress =
         receipt.delivery_address?.trim() ||
-        (receipt.delivery_zone === "outside" ? "Outside Dhaka" : "Inside Dhaka");
+        manualDeliveryZoneLabel(receipt.delivery_zone);
 
       y = miniEnsure(doc, ctx, y, 120, contentBottom);
       y = drawMiniCustomer(doc, ctx, y, {

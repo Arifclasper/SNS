@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { HeroCollage } from "@/components/HeroCollage";
 import { HeroWatermark } from "@/components/HeroWatermark";
+import { watermarkImageSources } from "@/lib/images";
 import { LazyReviews } from "@/components/LazyReviews";
 import { ProductCard } from "@/components/ProductCard";
 import { SmartImage } from "@/components/SmartImage";
@@ -33,6 +34,7 @@ export default async function HomePage() {
   const watermark = settings.homepage_watermark?.trim() ?? "";
   const watermarkOpacityValue = watermarkOpacity(settings);
   const showWatermark = Boolean(watermark) && watermarkOpacityValue > 0;
+  const watermarkSources = showWatermark ? watermarkImageSources(watermark) : null;
   const highlights = content.highlights.filter(
     (item) => item.enabled && (item.label || item.value),
   );
@@ -69,6 +71,29 @@ export default async function HomePage() {
 
   return (
     <>
+      {watermarkSources && (
+        <>
+          <link
+            rel="preload"
+            as="image"
+            href={watermarkSources.imageSrc}
+            imageSrcSet={watermarkSources.mobileSrcSet ?? watermarkSources.imageSrcSet}
+            imageSizes="100vw"
+            media="(max-width: 640px)"
+            fetchPriority="high"
+          />
+          <link
+            rel="preload"
+            as="image"
+            href={watermarkSources.imageSrc}
+            imageSrcSet={watermarkSources.imageSrcSet}
+            imageSizes="100vw"
+            media="(min-width: 641px)"
+            fetchPriority="high"
+          />
+        </>
+      )}
+
       {/* Hero */}
       <section
         className={`watercolor-band relative isolate overflow-hidden border-b border-line ${

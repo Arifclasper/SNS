@@ -331,7 +331,11 @@ const ManualReceiptSchema = new Schema(
     /** Sum of the item amounts before delivery. */
     subtotal: { type: Number, default: 0 },
     /** Delivery location selected by the owner. */
-    delivery_zone: { type: String, enum: ["dhaka", "outside"], default: "dhaka" },
+    delivery_zone: {
+      type: String,
+      enum: ["dhaka", "outside", "free"],
+      default: "dhaka",
+    },
     /** Delivery charge saved with the receipt. */
     delivery_fee: { type: Number, default: 0 },
     /** Optional address the customer wants the order delivered to. */
@@ -809,7 +813,10 @@ export function manualReceiptDTO(doc: any) {
         (sum: number, item: any) => sum + (Number(item.amount) || 0),
         0,
       ),
-    delivery_zone: doc.delivery_zone === "outside" ? "outside" : "dhaka",
+    delivery_zone:
+      doc.delivery_zone === "outside" || doc.delivery_zone === "free"
+        ? doc.delivery_zone
+        : "dhaka",
     delivery_fee: Number(doc.delivery_fee) || 0,
     delivery_address: doc.delivery_address ?? "",
     entry_date: doc.entry_date,

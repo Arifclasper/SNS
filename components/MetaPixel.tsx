@@ -77,7 +77,7 @@ export function MetaPixel({
   return (
     <Script
       id={`meta-pixel-${pixelId}`}
-      strategy="afterInteractive"
+      strategy="lazyOnload"
       onReady={() => {
         setLoaded(true);
         // `onReady` runs just before Next appends the inline snippet; defer the

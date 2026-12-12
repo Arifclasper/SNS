@@ -49,23 +49,37 @@ function withTransform(src: string, transform: string): string {
   return url.toString();
 }
 
+export type CloudinaryQuality = "eco" | "low";
+
 /** Delivery URL at a specific width, with automatic format and quality. */
 export function cloudinaryImage(
   src: string | null | undefined,
   width: number,
+  quality: CloudinaryQuality = "eco",
 ): string {
   if (!src) return "";
   const safeWidth = Math.max(48, Math.round(width));
-  return withTransform(src, `f_auto,q_auto:eco,w_${safeWidth},c_limit`);
+  const q = quality === "low" ? "q_auto:low" : "q_auto:eco";
+  return withTransform(src, `f_auto,${q},w_${safeWidth},c_limit`);
 }
 
 /** `srcset` string with one candidate per width. */
 export function cloudinarySrcSet(
   src: string | null | undefined,
   widths: number[] = IMAGE_WIDTHS,
+  quality: CloudinaryQuality = "eco",
 ): string | undefined {
   if (!src || !isCloudinaryUrl(src)) return undefined;
   return widths
-    .map((width) => `${cloudinaryImage(src, width)} ${width}w`)
+    .map((width) => `${cloudinaryImage(src, width, quality)} ${width}w`)
     .join(", ");
+}
+
+/** Shared hero-watermark renditions for the image and its preload hints. */
+export function watermarkImageSources(src: string) {
+  return {
+    imageSrc: cloudinaryImage(src, 960, "low"),
+    imageSrcSet: cloudinarySrcSet(src, [480, 640, 960, 1280, 1600], "low"),
+    mobileSrcSet: cloudinarySrcSet(src, [480, 640], "low"),
+  };
 }

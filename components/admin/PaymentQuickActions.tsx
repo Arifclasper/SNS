@@ -32,10 +32,9 @@ function QuickForm({
     <form action={setOrderPaymentStatus}>
       <input type="hidden" name="id" value={orderId} />
       <input type="hidden" name="return_to" value={returnTo} />
+      <input type="hidden" name="target" value={target} />
       <button
         type="submit"
-        name="target"
-        value={target}
         className={`flex w-full items-center rounded-[6px] px-2 py-1.5 text-left text-[12px] font-medium transition-colors ${
           tone === "success"
             ? "text-success hover:bg-success-soft"

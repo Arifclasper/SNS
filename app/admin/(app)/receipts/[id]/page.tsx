@@ -22,6 +22,12 @@ export default async function ReceiptDetailPage({
   if (!receipt) notFound();
 
   const itemCount = receipt.items.reduce((sum, item) => sum + item.qty, 0);
+  const deliveryZoneLabel =
+    receipt.delivery_zone === "free"
+      ? "Free delivery"
+      : receipt.delivery_zone === "outside"
+        ? "Outside Dhaka"
+        : "Inside Dhaka";
 
   return (
     <>
@@ -152,7 +158,7 @@ export default async function ReceiptDetailPage({
             <div className="mt-1 flex items-center justify-between text-[12px] text-muted">
               <span>
                 Delivery fee (
-                {receipt.delivery_zone === "outside" ? "Outside Dhaka" : "Inside Dhaka"})
+                {deliveryZoneLabel})
               </span>
               <span className="tabular-nums text-ink">
                 {receipt.delivery_fee === 0 ? "Free" : money(receipt.delivery_fee)}
@@ -202,7 +208,7 @@ export default async function ReceiptDetailPage({
                 Delivery area
               </dt>
               <dd className="mt-0.5 text-[13px] text-ink">
-                {receipt.delivery_zone === "outside" ? "Outside Dhaka" : "Inside Dhaka"}
+                {deliveryZoneLabel}
                 {" · "}
                 {receipt.delivery_fee === 0 ? "Free" : money(receipt.delivery_fee)}
               </dd>

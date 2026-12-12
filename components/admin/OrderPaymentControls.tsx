@@ -68,7 +68,8 @@ function PaymentButton({
     <form action={setOrderPaymentStatus}>
       <input type="hidden" name="id" value={orderId} />
       <input type="hidden" name="return_to" value={returnTo} />
-      <button type="submit" name="target" value={target} className={className}>
+      <input type="hidden" name="target" value={target} />
+      <button type="submit" className={className}>
         {label}
         {amount !== undefined && amount > 0 ? (
           <span className="font-semibold tabular-nums">{money(amount)}</span>

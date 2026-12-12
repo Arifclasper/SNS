@@ -194,7 +194,7 @@ export type ManualReceipt = {
   items: ManualReceiptItem[];
   /** Sum of the item amounts before delivery. */
   subtotal: number;
-  delivery_zone: "dhaka" | "outside";
+  delivery_zone: "dhaka" | "outside" | "free";
   /** Delivery charge snapshot for this receipt. */
   delivery_fee: number;
   /** Optional delivery address. */

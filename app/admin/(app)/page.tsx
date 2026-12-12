@@ -522,6 +522,12 @@ export default async function AdminDashboard({
                     if (activity.kind === "receipt") {
                       const receipt = activity.receipt;
                       const itemCount = receipt.items.reduce((sum, item) => sum + item.qty, 0);
+                      const deliveryZoneLabel =
+                        receipt.delivery_zone === "free"
+                          ? "Free delivery"
+                          : receipt.delivery_zone === "outside"
+                            ? "Outside Dhaka"
+                            : "Inside Dhaka";
                       return (
                         <li
                           key={`receipt-${receipt.id}`}
@@ -552,10 +558,7 @@ export default async function AdminDashboard({
                             {itemCount > 0 ? itemCount : "—"}
                           </span>
                           <span className="pointer-events-none truncate text-[11px] text-emerald-800">
-                            {receipt.delivery_address ||
-                              (receipt.delivery_zone === "outside"
-                                ? "Outside Dhaka"
-                                : "Inside Dhaka")}
+                            {receipt.delivery_address || deliveryZoneLabel}
                           </span>
                           <div className="pointer-events-none relative z-10 flex flex-col items-end gap-1">
                             <p className="whitespace-nowrap text-[14px] font-bold tabular-nums text-ink">

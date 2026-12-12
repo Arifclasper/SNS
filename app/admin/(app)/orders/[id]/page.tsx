@@ -12,7 +12,7 @@ import { WhatsAppButton } from "@/components/admin/WhatsAppButton";
 import { FreeDeliveryBadge } from "@/components/FreeDeliveryBadge";
 import { getOrderById, getOrderItems, getSettings } from "@/lib/queries";
 import { updateOrderStatus } from "@/app/admin/actions";
-import { saveOrderTrackingCustom } from "@/app/admin/courier-actions";
+import { saveOrderTrackingAndPrint, saveOrderTrackingCustom } from "@/app/admin/courier-actions";
 import {
   formatDateTime,
   money,
@@ -294,10 +294,14 @@ export default async function OrderDetailPage({
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="submit" name="intent" value="save" className="btn btn-secondary btn-sm">
+                <button type="submit" className="btn btn-secondary btn-sm">
                   Save tracking
                 </button>
-                <button type="submit" name="intent" value="print" className="btn btn-primary btn-sm">
+                <button
+                  type="submit"
+                  formAction={saveOrderTrackingAndPrint}
+                  className="btn btn-primary btn-sm"
+                >
                   Save &amp; download mini receipt
                 </button>
               </div>

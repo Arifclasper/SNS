@@ -31,6 +31,8 @@ type ColorOption = {
   stock: number;
 };
 
+type ManualDeliveryZone = DeliveryZone | "free";
+
 export type ManualReceiptFormInitial = {
   id: string;
   customer_name: string;
@@ -134,8 +136,12 @@ export function ManualReceiptForm({
       }))
     : [{ id: 1, productId: "", size: "", colorId: "", qty: 1 }];
   const nextId = useRef(initialRows.length + 1);
-  const [zone, setZone] = useState<DeliveryZone>(
-    initial?.delivery_zone === "outside" ? "outside" : "dhaka",
+  const [zone, setZone] = useState<ManualDeliveryZone>(
+    initial?.delivery_zone === "free"
+      ? "free"
+      : initial?.delivery_zone === "outside"
+        ? "outside"
+        : "dhaka",
   );
   const [rows, setRows] = useState<ItemRow[]>(initialRows);
 
@@ -174,8 +180,14 @@ export function ManualReceiptForm({
   });
 
   const subtotal = rowData.reduce((sum, item) => sum + item.amount, 0);
-  const deliveryFee = shippingForZone(fees, zone, subtotal);
+  const deliveryFee = zone === "free" ? 0 : shippingForZone(fees, zone, subtotal);
   const total = subtotal + deliveryFee;
+  const zoneLabel =
+    zone === "free"
+      ? "Free delivery"
+      : zone === "outside"
+        ? "Outside Dhaka"
+        : "Inside Dhaka";
 
   const updateRow = (id: number, patch: Partial<ItemRow>) => {
     setRows((current) =>
@@ -283,13 +295,20 @@ export function ManualReceiptForm({
             name="delivery_zone"
             value={zone}
             onChange={(event) =>
-              setZone(event.target.value === "outside" ? "outside" : "dhaka")
+              setZone(
+                event.target.value === "free"
+                  ? "free"
+                  : event.target.value === "outside"
+                    ? "outside"
+                    : "dhaka",
+              )
             }
             className="input text-[13px]"
             required
           >
             <option value="dhaka">Inside Dhaka — {money(fees.dhaka)}</option>
             <option value="outside">Outside Dhaka — {money(fees.outside)}</option>
+            <option value="free">Free delivery — {money(0)}</option>
           </select>
           <p className="mt-1 text-[10px] text-muted">
             The delivery fee is added to the total automatically.
@@ -517,9 +536,7 @@ export function ManualReceiptForm({
           <span className="tabular-nums text-ink">{money(subtotal)}</span>
         </div>
         <div className="mt-1 flex items-center justify-between text-[12px] text-muted">
-          <span>
-            Delivery fee ({zone === "outside" ? "Outside Dhaka" : "Inside Dhaka"})
-          </span>
+          <span>Delivery fee ({zoneLabel})</span>
           <span className="tabular-nums text-ink">
             {deliveryFee === 0 ? "Free" : money(deliveryFee)}
           </span>
