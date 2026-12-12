@@ -102,14 +102,27 @@ export async function connectDb(): Promise<typeof mongoose> {
   }
 }
 
-/** Connects, creates indexes once per process and seeds a fresh database. */
+/**
+ * Connects, creates indexes once per process and seeds a fresh database.
+ *
+ * Production serverless functions run in a region close to Atlas (Mumbai), but
+ * every cold start would still pay for 20 `Model.init()` index checks. The
+ * live indexes are created by the local deploy/verify scripts, so production
+ * skips the blocking index sync unless `MONGODB_SYNC_INDEXES=true` is set.
+ */
 export async function ready(): Promise<void> {
   const state = cache();
   if (state.ready) return state.ready;
 
+  const syncIndexes =
+    process.env.NODE_ENV !== "production" ||
+    process.env.MONGODB_SYNC_INDEXES === "true";
+
   state.ready = (async () => {
     await connectDb();
-    await Promise.all(ALL_MODELS.map((Model) => Model.init()));
+    if (syncIndexes) {
+      await Promise.all(ALL_MODELS.map((Model) => Model.init()));
+    }
     await ensureSeed();
   })().catch((error) => {
     state.ready = null;

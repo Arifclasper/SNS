@@ -5,6 +5,17 @@ import { DEFAULT_LOW_STOCK_THRESHOLD } from "./config";
 // both Next's bundler and plain Node ESM happy.
 const { Schema, model, models } = mongoose;
 
+// In production the indexes already exist (created by db:optimize / the local
+// verification pass). Skip Mongoose's automatic background index builds so a
+// serverless cold start does not re-check every collection. Set
+// MONGODB_SYNC_INDEXES=true for the one deploy that introduces new indexes.
+if (
+  process.env.NODE_ENV === "production" &&
+  process.env.MONGODB_SYNC_INDEXES !== "true"
+) {
+  mongoose.set("autoIndex", false);
+}
+
 /*
  * Mongoose models for the SNS Collection store.
  *
