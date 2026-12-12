@@ -79,7 +79,6 @@ export function cloudinarySrcSet(
 export function watermarkImageSources(src: string) {
   return {
     imageSrc: cloudinaryImage(src, 960, "low"),
-    imageSrcSet: cloudinarySrcSet(src, [480, 640, 960, 1280, 1600], "low"),
-    mobileSrcSet: cloudinarySrcSet(src, [480, 640], "low"),
+    mobileSrc: cloudinaryImage(src, 640, "low"),
   };
 }

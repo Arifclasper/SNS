@@ -76,9 +76,7 @@ export default async function HomePage() {
           <link
             rel="preload"
             as="image"
-            href={watermarkSources.imageSrc}
-            imageSrcSet={watermarkSources.mobileSrcSet ?? watermarkSources.imageSrcSet}
-            imageSizes="100vw"
+            href={watermarkSources.mobileSrc || watermarkSources.imageSrc}
             media="(max-width: 640px)"
             fetchPriority="high"
           />
@@ -86,8 +84,6 @@ export default async function HomePage() {
             rel="preload"
             as="image"
             href={watermarkSources.imageSrc}
-            imageSrcSet={watermarkSources.imageSrcSet}
-            imageSizes="100vw"
             media="(min-width: 641px)"
             fetchPriority="high"
           />

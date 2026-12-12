@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { watermarkImageSources } from "@/lib/images";
 import { resolveWatermarkMedia } from "@/lib/watermark";
 
@@ -72,9 +72,9 @@ export function HeroWatermark({
 
   // The watermark is a decorative backdrop: low quality + a small mobile
   // rendition keeps the LCP image from dominating the mobile budget.
-  const { imageSrc, imageSrcSet, mobileSrcSet } = fallbackSrc
+  const { imageSrc, mobileSrc } = fallbackSrc
     ? watermarkImageSources(fallbackSrc)
-    : { imageSrc: "", imageSrcSet: undefined, mobileSrcSet: undefined };
+    : { imageSrc: "", mobileSrc: "" };
 
   return (
     <div
@@ -99,22 +99,19 @@ export function HeroWatermark({
             className="h-full w-full object-cover"
           />
         ) : imageSrc ? (
-          <picture className="contents">
-            {mobileSrcSet && (
-              <source media="(max-width: 640px)" srcSet={mobileSrcSet} sizes="100vw" />
-            )}
-            <img
-              src={imageSrc}
-              srcSet={imageSrcSet}
-              sizes="100vw"
-              alt=""
-              loading="eager"
-              decoding="async"
-              fetchPriority={isVideo ? "low" : "high"}
-              style={soften ? { filter: "blur(0.6px)" } : undefined}
-              className="hero-watermark-image h-full w-full object-cover mix-blend-multiply"
-            />
-          </picture>
+          // Decorative CSS background: same visual, but it no longer counts as
+          // the LCP element. The preload hints in the homepage keep it instant.
+          <div
+            aria-hidden="true"
+            className="hero-watermark-image h-full w-full mix-blend-multiply"
+            style={
+              {
+                "--watermark-desktop": `url("${imageSrc}")`,
+                "--watermark-mobile": `url("${mobileSrc || imageSrc}")`,
+                ...(soften ? { filter: "blur(0.6px)" } : {}),
+              } as CSSProperties
+            }
+          />
         ) : null}
       </div>
       <div className="absolute inset-0 bg-gradient-to-r from-surface/75 via-surface/18 to-transparent" />

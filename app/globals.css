@@ -614,6 +614,13 @@
     will-change: transform;
   }
 
+  .hero-watermark-image {
+    background-image: var(--watermark-desktop);
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+  }
+
   @keyframes hero-watermark-float {
     from {
       transform: translate3d(-0.6%, -0.8%, 0) scale(1.02);
@@ -638,6 +645,7 @@
     }
 
     .hero-watermark-image {
+      background-image: var(--watermark-mobile);
       mix-blend-mode: normal;
     }
   }
