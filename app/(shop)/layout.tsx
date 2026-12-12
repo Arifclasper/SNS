@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import { CartProvider } from "@/components/CartProvider";
+import { MetaPixel } from "@/components/MetaPixel";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { WelcomeAudio } from "@/components/WelcomeAudio";
+import { DeferredWelcomeAudio } from "@/components/DeferredWelcomeAudio";
 import { VisitorTracker } from "@/components/VisitorTracker";
 import {
   FloatingWhatsApp,
@@ -17,8 +18,9 @@ import {
   WELCOME_AUDIO_TEXT,
 } from "@/lib/config";
 import { announcementLines, parseHomepageContent } from "@/lib/homepage-content";
+import { parseMetaSettings } from "@/lib/meta";
 import { footerContent, storeContact } from "@/lib/settings";
-import { storefrontTheme, themeStyleVariables } from "@/lib/storefront-theme";
+import { storefrontTheme, themeStyleVariables, parseStorefrontThemeCustom } from "@/lib/storefront-theme";
 
 export const revalidate = 300;
 
@@ -26,7 +28,13 @@ export async function generateMetadata(): Promise<Metadata> {
   try {
     const settings = await getSettings();
     const storeName = settings.store_name?.trim() || STORE_NAME;
-    return { title: { default: storeName, template: `%s · ${storeName}` } };
+    const meta = parseMetaSettings(settings);
+    return {
+      title: { default: storeName, template: `%s · ${storeName}` },
+      ...(meta.domainVerification
+        ? { other: { "facebook-domain-verification": meta.domainVerification } }
+        : {}),
+    };
   } catch {
     return {
       title: { default: STORE_NAME, template: `%s · ${STORE_NAME}` },
@@ -42,9 +50,13 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
   const contact = storeContact(settings);
   const footer = footerContent(settings);
   const theme = storefrontTheme(settings.storefront_theme);
-  const themeVars = themeStyleVariables(theme) as CSSProperties;
+  const themeVars = themeStyleVariables(
+    theme,
+    parseStorefrontThemeCustom(settings),
+  ) as CSSProperties;
   const home = parseHomepageContent(settings);
   const announcement = announcementLines(home, settings);
+  const meta = parseMetaSettings(settings);
   const welcomeAudioText = settings.welcome_audio_text?.trim() || WELCOME_AUDIO_TEXT;
   const nav = tree.map((cat) => ({
     id: cat.id,
@@ -87,7 +99,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
             contact={contact}
             footer={footer}
           />
-          <WelcomeAudio
+          <DeferredWelcomeAudio
             mode={home.audio.mode}
             text={welcomeAudioText}
             musicUrl={home.audio.musicUrl}
@@ -96,6 +108,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
           />
           <FloatingWhatsApp />
           <VisitorTracker />
+          <MetaPixel pixelId={meta.pixelId} enabled={meta.enabled} />
         </div>
       </WhatsAppProvider>
     </CartProvider>

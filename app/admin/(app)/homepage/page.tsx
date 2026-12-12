@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { parseHeroSettings } from "@/lib/hero";
 import { parseHomepageContent } from "@/lib/homepage-content";
 import { getSettings, listProducts } from "@/lib/queries";
+import { watermarkOpacity } from "@/lib/watermark";
 import {
   CURRENCY_SYMBOL,
   HOMEPAGE_PRODUCT_PICKER_LIMIT,
@@ -22,6 +23,7 @@ export default async function HomepagePage({
   const settings = await getSettings();
   const hero = parseHeroSettings(settings);
   const content = parseHomepageContent(settings);
+  const homepageWatermarkOpacity = watermarkOpacity(settings);
   const fees = deliveryFees(settings);
   const welcomeAudioText = settings.welcome_audio_text?.trim() || WELCOME_AUDIO_TEXT;
 
@@ -73,6 +75,7 @@ export default async function HomepagePage({
           feesOutside={fees.outside}
           currencySymbol={CURRENCY_SYMBOL}
           welcomeAudioText={welcomeAudioText}
+          watermarkOpacity={homepageWatermarkOpacity}
         />
       </section>
     </>

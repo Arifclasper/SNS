@@ -5,11 +5,16 @@ import { useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { updateOrderAction } from "@/app/admin/actions";
 import { money } from "@/lib/utils";
+import { FreeDeliveryBadge } from "@/components/FreeDeliveryBadge";
 import {
   shippingForZone,
   type DeliveryFees,
   type DeliveryZone,
 } from "@/lib/delivery";
+import {
+  deliveryOfferApplies,
+  type DeliveryOffer,
+} from "@/lib/delivery-offer";
 import type { Order, OrderItem, ProductStockOption } from "@/lib/types";
 
 const REMOVED_VALUE = "__product_removed__";
@@ -106,12 +111,14 @@ export function OrderEditForm({
   initial,
   products,
   fees,
+  deliveryOffer,
   returnTo,
   error,
 }: {
   initial: OrderEditInitial;
   products: ProductStockOption[];
   fees: DeliveryFees;
+  deliveryOffer?: DeliveryOffer;
   returnTo: string;
   error?: string;
 }) {
@@ -186,7 +193,13 @@ export function OrderEditForm({
 
   const blocked = rowData.some((entry) => entry.removed);
   const subtotal = rowData.reduce((sum, entry) => sum + entry.amount, 0);
-  const shipping = shippingForZone(fees, zone, subtotal);
+  const offerFree = deliveryOffer
+    ? deliveryOfferApplies(
+        deliveryOffer,
+        rows.map((row) => ({ productId: row.productId })),
+      )
+    : false;
+  const shipping = shippingForZone(fees, zone, subtotal, offerFree);
   const total = subtotal + shipping;
 
   const updateRow = (key: number, patch: Partial<ItemRow>) => {
@@ -518,7 +531,15 @@ export function OrderEditForm({
             Shipping ({zone === "outside" ? "Outside Dhaka" : "Inside Dhaka"})
           </span>
           <span className="tabular-nums text-ink">
-            {shipping === 0 ? "Free" : money(shipping)}
+            {shipping === 0 ? (
+              offerFree ? (
+                <FreeDeliveryBadge />
+              ) : (
+                "Free"
+              )
+            ) : (
+              money(shipping)
+            )}
           </span>
         </div>
         <div className="mt-2 flex items-center justify-between border-t border-line pt-2">

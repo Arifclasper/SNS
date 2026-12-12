@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useRef, useState, type TouchEvent } from "react";
 import { AddToCart, type ColorChoice, type VariantChoice } from "./AddToCart";
 import { ProductArt } from "./ProductArt";
+import { PromotionBadges } from "./PromotionBadges";
+import type { PromotionBadge } from "@/lib/promotions";
 import { resolveVideoSource } from "@/lib/video";
 import { discountPercent, money } from "@/lib/utils";
 
@@ -41,12 +43,16 @@ export function ProductDetail({
   sizes,
   colors,
   variants,
+  preorderEnabled = false,
+  badges = [],
 }: {
   product: DetailProduct;
   categoryLabel: string;
   sizes: string[];
   colors: ColorChoice[];
   variants: VariantChoice[];
+  preorderEnabled?: boolean;
+  badges?: PromotionBadge[];
 }) {
   const [selectedColorId, setSelectedColorId] = useState<string | null>(
     colors.length === 1 ? colors[0].id : null,
@@ -173,7 +179,7 @@ export function ProductDetail({
             {totalStock <= 0 && (
               <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-[2px]">
                 <span className="rounded-full border border-strong bg-white px-4 py-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-strong">
-                  Sold out
+                  {preorderEnabled ? "Available for pre-order" : "Sold out"}
                 </span>
               </div>
             )}
@@ -196,6 +202,10 @@ export function ProductDetail({
         <h1 className="mt-3 font-display text-[38px] font-semibold leading-[1.05] tracking-tight text-ink">
           {product.name}
         </h1>
+
+        {badges.length > 0 && (
+          <PromotionBadges badges={badges} className="mt-3 items-start" />
+        )}
 
         <div className="mt-5 flex flex-wrap items-baseline gap-3">
           <span className="font-display text-[30px] font-semibold text-ink">
@@ -245,6 +255,7 @@ export function ProductDetail({
             videoCount={videoSources.length}
             activeVideo={activeVideo}
             onVideoSelect={(index) => selectVideo(index)}
+            preorderEnabled={preorderEnabled}
           />
         </div>
 

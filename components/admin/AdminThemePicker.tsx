@@ -2,14 +2,20 @@
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { saveAdminTheme, type AdminState } from "@/app/admin/actions";
+import {
+  saveAdminThemeWithCustom,
+  type ThemeActionState,
+} from "@/app/admin/theme-actions";
 import { ImagePicker } from "@/components/admin/ImagePicker";
+import { ThemeCustomFields } from "@/components/admin/ThemeCustomFields";
 import {
   CUSTOM_GIF_THEME_ID,
   DEFAULT_ADMIN_THEME_ID,
+  adminPreviewTokens,
   type AdminTheme,
   type AdminThemeGif,
 } from "@/lib/admin-theme";
+import type { ThemeCustom } from "@/lib/storefront-theme";
 
 type GifMode = AdminThemeGif["mode"];
 
@@ -293,13 +299,15 @@ export function AdminThemePicker({
   themes,
   current,
   gif,
+  custom,
 }: {
   themes: AdminTheme[];
   current: string;
   gif: AdminThemeGif | null;
+  custom: ThemeCustom;
 }) {
-  const [state, formAction] = useActionState<AdminState, FormData>(
-    saveAdminTheme,
+  const [state, formAction] = useActionState<ThemeActionState, FormData>(
+    saveAdminThemeWithCustom,
     {},
   );
 
@@ -315,8 +323,17 @@ export function AdminThemePicker({
   const [gifUrl, setGifUrl] = useState(gif?.url ?? "");
   const [overlay, setOverlay] = useState(gif?.overlay ?? 70);
   const [gifMode, setGifMode] = useState<GifMode>(gif?.mode ?? "light");
+  const [customTheme, setCustomTheme] = useState<ThemeCustom>(custom);
 
-  const selectedTheme = themes.find((theme) => theme.id === selected);
+  const selectedTheme =
+    selected === CUSTOM_GIF_THEME_ID
+      ? undefined
+      : themes.find((theme) => theme.id === selected);
+  const previewTheme =
+    selectedTheme ??
+    themes.find((theme) => theme.id === DEFAULT_ADMIN_THEME_ID) ??
+    themes[0];
+  if (!previewTheme) return null;
   const selectedName =
     selected === CUSTOM_GIF_THEME_ID
       ? "Custom GIF"
@@ -413,6 +430,17 @@ export function AdminThemePicker({
           </p>
         </div>
       )}
+
+      <ThemeCustomFields
+        idPrefix="admin-theme"
+        base={adminPreviewTokens(previewTheme)}
+        presetName={
+          selected === CUSTOM_GIF_THEME_ID ? "GIF" : previewTheme.name
+        }
+        custom={customTheme}
+        onChange={setCustomTheme}
+        surfaceLabel="Card surface"
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <p className="text-[12px] text-muted">

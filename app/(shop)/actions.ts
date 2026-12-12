@@ -1,7 +1,11 @@
 "use server";
 
+import { cookies, headers } from "next/headers";
+import { after } from "next/server";
 import { isObjectId } from "@/lib/models";
 import { createOrder } from "@/lib/orders";
+import { getSettings } from "@/lib/queries";
+import { sendMetaPurchaseEvent } from "@/lib/meta";
 import type { DeliveryZone } from "@/lib/delivery";
 
 export type CheckoutState = {
@@ -66,6 +70,53 @@ export async function placeOrder(
 
   const result = await createOrder({ ...raw, items });
   if (!result.ok) return { error: result.error };
+
+  // Meta reporting is best-effort. It must never delay or fail a valid order,
+  // so the Conversions API call is scheduled after the response where possible.
+  try {
+    const [settings, requestHeaders, cookieStore] = await Promise.all([
+      getSettings(),
+      headers(),
+      cookies(),
+    ]);
+
+    const forwardedFor = requestHeaders.get("x-forwarded-for") ?? "";
+    const clientIp =
+      forwardedFor.split(",")[0]?.trim() ||
+      requestHeaders.get("x-real-ip")?.trim() ||
+      requestHeaders.get("cf-connecting-ip")?.trim() ||
+      undefined;
+
+    const purchase = () =>
+      sendMetaPurchaseEvent(settings, {
+        orderCode: result.code,
+        orderId: result.orderId,
+        orderToken: result.token,
+        orderTotal: result.total,
+        productIds: Array.from(new Set(items.map((item) => item.productId))),
+        numItems: items.reduce((sum, item) => sum + Math.max(1, item.qty), 0),
+        customerName: raw.customer_name,
+        phone: raw.phone,
+        city: raw.city,
+        clientIp,
+        userAgent: requestHeaders.get("user-agent") ?? undefined,
+        fbp: cookieStore.get("_fbp")?.value,
+        fbc: cookieStore.get("_fbc")?.value,
+      });
+
+    try {
+      after(purchase);
+    } catch (error) {
+      console.error("Could not schedule the Meta purchase event", error);
+      try {
+        await purchase();
+      } catch (metaError) {
+        console.error("Meta purchase event failed", metaError);
+      }
+    }
+  } catch (error) {
+    console.error("Could not prepare the Meta purchase event", error);
+  }
 
   return {
     ok: true,

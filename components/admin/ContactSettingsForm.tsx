@@ -24,6 +24,12 @@ export type ContactSettingsValues = {
   facebookUrl: string;
   instagramUrl: string;
   youtubeUrl: string;
+  bookingWarningHeading: string;
+  bookingWarningText: string;
+  bookingWarningNote: string;
+  bookingWarningCartFootnote: string;
+  bookingWarningPaymentNotice: string;
+  bookingWarningCheckoutHint: string;
 };
 
 export function ContactSettingsForm({
@@ -37,6 +43,12 @@ export function ContactSettingsForm({
   facebookUrl,
   instagramUrl,
   youtubeUrl,
+  bookingWarningHeading,
+  bookingWarningText,
+  bookingWarningNote,
+  bookingWarningCartFootnote,
+  bookingWarningPaymentNotice,
+  bookingWarningCheckoutHint,
 }: ContactSettingsValues) {
   const [state, formAction] = useActionState<AdminState, FormData>(
     saveContactSettings,
@@ -210,6 +222,135 @@ export function ContactSettingsForm({
           <p className="mt-1 text-[11px] text-muted">
             Adds a YouTube icon beside the other social links.
           </p>
+        </div>
+      </div>
+
+      <div className="rounded-[8px] border border-line bg-raised/60 p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h3 className="text-[13px] font-semibold text-ink">Booking money warnings</h3>
+          <p className="text-[11px] text-muted">
+            Plain text only. Blank hides that piece.
+          </p>
+        </div>
+        <p className="mt-1 text-[11px] leading-relaxed text-muted">
+          The red bKash box, cart footnote, checkout notice and checkout intro line.
+          Placeholders: <code className="rounded bg-white px-1">{"{amount}"}</code>{" "}
+          (bold amount),{" "}
+          <code className="rounded bg-white px-1">{"{number}"}</code> (tappable bKash
+          number),{" "}
+          <code className="rounded bg-white px-1">{"{methods}"}</code> (bKash/Nagad,
+          payment notice only) and{" "}
+          <code className="rounded bg-white px-1">{"{order}"}</code> (order number,
+          order page only). Anything else is printed literally.
+        </p>
+
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="booking_warning_heading" className="label">
+              Red box heading
+            </label>
+            <input
+              id="booking_warning_heading"
+              name="booking_warning_heading"
+              maxLength={40}
+              defaultValue={bookingWarningHeading}
+              className="input"
+              placeholder="Booking money"
+            />
+            <p className="mt-1 text-[11px] text-muted">
+              Max 40 characters. Leave blank to hide the red header bar.
+            </p>
+          </div>
+          <div>
+            <label htmlFor="booking_warning_note" className="label">
+              Red box small note
+            </label>
+            <input
+              id="booking_warning_note"
+              name="booking_warning_note"
+              maxLength={200}
+              defaultValue={bookingWarningNote}
+              className="input"
+              placeholder="Send from your own bKash number and keep the transaction ID."
+            />
+            <p className="mt-1 text-[11px] text-muted">
+              Max 200 characters. Leave blank to hide the note.
+            </p>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label htmlFor="booking_warning_text" className="label">
+              Red box main text
+            </label>
+            <textarea
+              id="booking_warning_text"
+              name="booking_warning_text"
+              rows={2}
+              maxLength={300}
+              defaultValue={bookingWarningText}
+              className="input"
+              placeholder="Please send {amount} to bKash on {number} to confirm your order."
+            />
+            <p className="mt-1 text-[11px] text-muted">
+              Max 300 characters. Leave blank to hide the entire red box.
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="booking_warning_cart_footnote" className="label">
+              Cart footnote
+            </label>
+            <input
+              id="booking_warning_cart_footnote"
+              name="booking_warning_cart_footnote"
+              maxLength={120}
+              defaultValue={bookingWarningCartFootnote}
+              className="input"
+              placeholder="Cash on delivery · bKash booking money before dispatch"
+            />
+            <p className="mt-1 text-[11px] text-muted">
+              Max 120 characters. Shown under the cart checkout button. Leave blank to hide.
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="checkout_payment_hint" className="label">
+              Checkout intro line
+            </label>
+            <textarea
+              id="checkout_payment_hint"
+              name="checkout_payment_hint"
+              rows={2}
+              maxLength={240}
+              defaultValue={bookingWarningCheckoutHint}
+              className="input"
+              placeholder="Cash on delivery. After placing your order you can pay booking money or the full amount by bKash or Nagad."
+            />
+            <p className="mt-1 text-[11px] text-muted">
+              Max 240 characters. Online payments only; leave blank to hide.
+            </p>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label htmlFor="payment_notice_text" className="label">
+              Payment notice (checkout + customer order page)
+            </label>
+            <textarea
+              id="payment_notice_text"
+              name="payment_notice_text"
+              rows={3}
+              maxLength={400}
+              defaultValue={bookingWarningPaymentNotice}
+              className="input"
+              placeholder="After placing your order, send the booking money {amount} to {methods}{order} to confirm. Or pay the full amount from your order page."
+            />
+            <p className="mt-1 text-[11px] text-muted">
+              Max 400 characters. Leave blank to hide the notice.{" "}
+              <code className="rounded bg-white px-1">{"{amount}"}</code>,{" "}
+              <code className="rounded bg-white px-1">{"{methods}"}</code> and{" "}
+              <code className="rounded bg-white px-1">{"{order}"}</code> work here.
+            </p>
+          </div>
         </div>
       </div>
 

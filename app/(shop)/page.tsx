@@ -6,12 +6,12 @@ import { ProductCard } from "@/components/ProductCard";
 import { SmartImage } from "@/components/SmartImage";
 import { parseHeroSettings, resolveHero } from "@/lib/hero";
 import { parseHomepageContent } from "@/lib/homepage-content";
-import { STOCK_CLEARANCE_BADGE, parseStockClearance } from "@/lib/promotions";
+import { promotionBadgesForProducts } from "@/lib/promotions";
+import { watermarkOpacity } from "@/lib/watermark";
 import {
   getCategoryTree,
   getNewArrivals,
   getProductsByIds,
-  getProductsForCardsByIds,
   getSettings,
   listActiveReviews,
 } from "@/lib/queries";
@@ -31,6 +31,8 @@ export default async function HomePage() {
   const hero = parseHeroSettings(settings);
   const content = parseHomepageContent(settings);
   const watermark = settings.homepage_watermark?.trim() ?? "";
+  const watermarkOpacityValue = watermarkOpacity(settings);
+  const showWatermark = Boolean(watermark) && watermarkOpacityValue > 0;
   const highlights = content.highlights.filter(
     (item) => item.enabled && (item.label || item.value),
   );
@@ -51,40 +53,10 @@ export default async function HomePage() {
     arrivals,
   );
 
-  const stockClearance = parseStockClearance(settings);
-  const hotProducts = stockClearance.enabled
-    ? await getProductsForCardsByIds(stockClearance.productIds)
-    : [];
-  const hotIds = new Set(hotProducts.map((product) => product.id));
-  const [heroHotProduct, sliderHotProduct] = hotProducts;
-  const hotUpcoming = heroHotProduct
-    ? {
-        image: heroHotProduct.image,
-        title: heroHotProduct.name,
-        href: `/product/${heroHotProduct.slug}`,
-        badge: STOCK_CLEARANCE_BADGE,
-        name: heroHotProduct.name,
-      }
-    : resolvedHero.upcoming;
-  const hotSlides = sliderHotProduct
-    ? [
-        {
-          image: sliderHotProduct.image,
-          title: sliderHotProduct.name,
-          href: `/product/${sliderHotProduct.slug}`,
-          badge: STOCK_CLEARANCE_BADGE,
-          name: sliderHotProduct.name,
-        },
-      ]
-    : resolvedHero.slides;
-
-  const arrivalProducts =
-    stockClearance.enabled && hotProducts.length > 0
-      ? [
-          ...hotProducts,
-          ...arrivals.filter((product) => !hotIds.has(product.id)),
-        ].slice(0, NEW_ARRIVALS_LIMIT)
-      : arrivals.slice(0, NEW_ARRIVALS_LIMIT);
+  // Homepage order is exactly the owner's arrange order: promotions only add
+  // badges, they never pin or reorder products.
+  const arrivalProducts = arrivals.slice(0, NEW_ARRIVALS_LIMIT);
+  const badges = promotionBadgesForProducts(settings, arrivalProducts);
 
   const reviewPhotos = reviews.flatMap((review) =>
     (review.images ?? []).map((src) => ({
@@ -100,10 +72,12 @@ export default async function HomePage() {
       {/* Hero */}
       <section
         className={`watercolor-band relative isolate overflow-hidden border-b border-line ${
-          watermark ? "hero-watermark-band" : "splash-bg"
+          showWatermark ? "hero-watermark-band" : "splash-bg"
         }`}
       >
-        {watermark && <HeroWatermark image={watermark} />}
+        {showWatermark && (
+          <HeroWatermark image={watermark} opacity={watermarkOpacityValue} />
+        )}
         <div className="relative mx-auto grid max-w-[1280px] items-center gap-12 px-5 py-16 lg:grid-cols-2 lg:py-24">
           <div>
             {content.kicker && (
@@ -165,8 +139,8 @@ export default async function HomePage() {
 
           <HeroCollage
             offer={resolvedHero.offer}
-            upcoming={hotUpcoming}
-            slides={hotSlides}
+            upcoming={resolvedHero.upcoming}
+            slides={resolvedHero.slides}
           />
         </div>
       </section>
@@ -261,7 +235,7 @@ export default async function HomePage() {
               <ProductCard
                 key={product.id}
                 product={product}
-                hotOffer={hotIds.has(product.id)}
+                badges={badges[product.id] ?? []}
               />
             ))}
           </div>

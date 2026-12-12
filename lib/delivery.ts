@@ -36,7 +36,9 @@ export function shippingForZone(
   fees: DeliveryFees,
   zone: DeliveryZone,
   subtotal: number,
+  offerFree = false,
 ): number {
+  if (offerFree) return 0;
   if (fees.freeEnabled && subtotal >= fees.freeThreshold) return 0;
   return zone === "outside" ? fees.outside : fees.dhaka;
 }

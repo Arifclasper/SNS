@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { PromotionBadge } from "@/lib/promotions";
 import type { CategoryNode, ProductWithCategory } from "@/lib/types";
 import { ProductCard } from "./ProductCard";
 import { SortSelect } from "./SortSelect";
@@ -11,6 +12,7 @@ export function Catalog({
   crumbs,
   tree,
   products,
+  badges,
   total,
   activeSlug,
   basePath,
@@ -23,6 +25,8 @@ export function Catalog({
   crumbs: Crumb[];
   tree: CategoryNode[];
   products: ProductWithCategory[];
+  /** Promotion badges keyed by product id. */
+  badges?: Record<string, PromotionBadge[]>;
   total: number;
   activeSlug?: string;
   basePath: string;
@@ -135,7 +139,11 @@ export function Catalog({
             ) : (
               <div className="grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-3 xl:grid-cols-4">
                 {products.map((product) => (
-                  <ProductCard key={product.id} product={product} />
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    badges={badges?.[product.id] ?? []}
+                  />
                 ))}
               </div>
             )}

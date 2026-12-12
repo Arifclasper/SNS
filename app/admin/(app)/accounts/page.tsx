@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { CallLink } from "@/components/admin/CallLink";
+import { FreeDeliveryBadge } from "@/components/FreeDeliveryBadge";
 import { LedgerForm } from "@/components/admin/LedgerForm";
 import { DeleteLedgerButton } from "@/components/admin/DeleteLedgerButton";
+import { RevenueResetForm } from "@/components/admin/RevenueResetForm";
 import { getAccountsSummary, getProductStockOptions, listAccountOrders, listLedgerEntries } from "@/lib/queries";
+import { outstandingDueInRange, paymentsReceivedInRange } from "@/lib/payment-queries";
+import { getRevenueResetState } from "@/lib/revenue-reset";
 import {
   formatDayKey,
   ledgerCategoryLabel,
@@ -38,7 +42,7 @@ function Stat({
   label: string;
   value: string | number;
   hint?: string;
-  tone?: "ink" | "brand" | "success" | "danger";
+  tone?: "ink" | "brand" | "success" | "danger" | "warning";
 }) {
   const toneClass =
     tone === "brand"
@@ -47,7 +51,9 @@ function Stat({
         ? "text-success"
         : tone === "danger"
           ? "text-danger"
-          : "text-ink";
+          : tone === "warning"
+            ? "text-warning"
+            : "text-ink";
   return (
     <div className="card p-4">
       <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{label}</p>
@@ -73,16 +79,23 @@ export default async function AccountsPage({
     updated?: string;
     deleted?: string;
     error?: string;
+    history?: string;
+    revenue?: string;
   }>;
 }) {
   const sp = await searchParams;
   const range = parseAccountsPeriod(sp);
+  const includeHistory = sp.history === "1";
+  const { baseline, resets } = await getRevenueResetState();
+  const activeBaseline = includeHistory ? null : baseline;
 
-  const [summary, orders, ledger, products] = await Promise.all([
-    getAccountsSummary(range),
-    listAccountOrders(range),
-    listLedgerEntries(range),
+  const [summary, orders, ledger, products, payments, due] = await Promise.all([
+    getAccountsSummary(range, activeBaseline),
+    listAccountOrders(range, 200, activeBaseline),
+    listLedgerEntries(range, activeBaseline),
     getProductStockOptions(),
+    paymentsReceivedInRange({ from: range.from, to: range.to }, activeBaseline),
+    outstandingDueInRange({ from: range.from, to: range.to }),
   ]);
 
   const offlineSales = ledger
@@ -91,7 +104,7 @@ export default async function AccountsPage({
   const expenses = ledger
     .filter((entry) => entry.kind === "expense")
     .reduce((sum, entry) => sum + entry.amount, 0);
-  const net = summary.gross + offlineSales - expenses;
+  const net = payments.total + offlineSales - expenses;
 
   const query = new URLSearchParams();
   query.set("period", range.period);
@@ -102,7 +115,25 @@ export default async function AccountsPage({
     query.set("from", range.from);
     query.set("to", range.to);
   }
+  if (includeHistory) query.set("history", "1");
   const returnTo = `/admin/accounts?${query.toString()}`;
+
+  // A reset should land on the baseline-only view so the owner sees the new
+  // zeroed reporting straight away, even when history was open beforehand.
+  const revenueQuery = new URLSearchParams(query);
+  revenueQuery.delete("history");
+  const revenueReturnTo = `/admin/accounts?${revenueQuery.toString()}`;
+
+  const historyHref = (() => {
+    const params = new URLSearchParams(query);
+    params.set("history", "1");
+    return `/admin/accounts?${params.toString()}`;
+  })();
+  const baselineHref = (() => {
+    const params = new URLSearchParams(query);
+    params.delete("history");
+    return `/admin/accounts?${params.toString()}`;
+  })();
 
   const periodHref = (period: AccountsPeriod) => {
     const params = new URLSearchParams({ period });
@@ -113,8 +144,32 @@ export default async function AccountsPage({
       params.set("from", range.rangeFrom);
       params.set("to", range.rangeTo);
     }
+    if (includeHistory) params.set("history", "1");
     return `/admin/accounts?${params.toString()}`;
   };
+
+  const revenueFlash =
+    sp.revenue === "reset"
+      ? {
+          tone: "success" as const,
+          text: "Revenue reset. Reporting now starts from the new baseline; old orders, receipts and dues are unchanged.",
+        }
+      : sp.revenue === "restored"
+        ? {
+            tone: "success" as const,
+            text: "Previous revenue restored. All activity is counted again and the reset is marked undone in the history.",
+          }
+        : sp.revenue === "wrong-password"
+          ? {
+              tone: "danger" as const,
+              text: "Incorrect admin password. Nothing was changed.",
+            }
+          : sp.revenue === "no-reset"
+            ? {
+                tone: "danger" as const,
+                text: "There is no active revenue reset to restore.",
+              }
+            : null;
 
   return (
     <>
@@ -141,6 +196,18 @@ export default async function AccountsPage({
         </div>
       )}
 
+      {revenueFlash && (
+        <div
+          className={`mb-5 rounded-[6px] border px-4 py-3 text-[13px] ${
+            revenueFlash.tone === "danger"
+              ? "border-danger/25 bg-danger-soft text-danger"
+              : "border-success/25 bg-success-soft text-success"
+          }`}
+        >
+          {revenueFlash.text}
+        </div>
+      )}
+
       <div className="mb-5">
         <div className="flex flex-wrap items-center gap-1.5">
           {PERIODS.map((item) => (
@@ -159,12 +226,20 @@ export default async function AccountsPage({
           <span className="ml-auto text-[12px] font-medium text-muted">{range.label}</span>
         </div>
 
+        {baseline && !includeHistory && (
+          <p className="mt-1 text-right text-[11px] text-muted">
+            Reporting since {formatDateTime(baseline)} · use the Revenue card below to include
+            older history.
+          </p>
+        )}
+
         {range.period !== "all" && (
           <form
             action="/admin/accounts"
             className="mt-3 flex flex-wrap items-end gap-2"
           >
             <input type="hidden" name="period" value={range.period} />
+            {includeHistory && <input type="hidden" name="history" value="1" />}
 
             {range.period === "day" && (
               <div>
@@ -251,17 +326,43 @@ export default async function AccountsPage({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Delivered orders" value={summary.orders} hint="Earnings count delivered only" />
-        <Stat label="Product sales" value={money(summary.sales)} hint="Delivered orders only" />
-        <Stat label="Delivery collected" value={money(summary.delivery)} hint="Delivered orders only" />
+        <Stat label="Delivered orders" value={summary.orders} hint="delivered orders only" />
+        <Stat
+          label="Product sales"
+          value={money(summary.sales)}
+          hint="order totals · delivered only"
+        />
+        <Stat
+          label="Delivery collected"
+          value={money(summary.delivery)}
+          hint="order totals · delivered only"
+        />
         <Stat
           label="Gross (website)"
           value={money(summary.gross)}
-          hint="Delivered orders only"
+          hint="order totals, not cash received"
         />
       </div>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <Stat
+          label="Payments received"
+          value={money(payments.total)}
+          hint={
+            includeHistory
+              ? "confirmed website payments · all history"
+              : baseline
+                ? "confirmed website payments · after reset"
+                : "confirmed website payments"
+          }
+          tone="success"
+        />
+        <Stat
+          label="Due on delivery"
+          value={money(due.total)}
+          hint="booked orders still owing · unaffected by reset"
+          tone="warning"
+        />
         <Stat
           label="Other sales"
           value={money(offlineSales)}
@@ -272,7 +373,7 @@ export default async function AccountsPage({
         <Stat
           label="Net earnings"
           value={money(net)}
-          hint="Delivered gross + other sales − expenses"
+          hint="Confirmed payments + other sales − expenses"
           tone="brand"
         />
       </div>
@@ -291,6 +392,15 @@ export default async function AccountsPage({
         ))}
       </div>
 
+      <RevenueResetForm
+        baseline={baseline}
+        resets={resets}
+        includeHistory={includeHistory}
+        returnTo={revenueReturnTo}
+        historyHref={historyHref}
+        baselineHref={baselineHref}
+      />
+
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.35fr_1fr]">
         <section className="card overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-line bg-raised px-4 py-3">
@@ -303,7 +413,11 @@ export default async function AccountsPage({
           {orders.length === 0 ? (
             <div className="px-4 py-12 text-center">
               <p className="font-display text-xl text-ink">No orders yet</p>
-              <p className="mt-1 text-[12px] text-muted">Nothing was ordered in {range.label}.</p>
+              <p className="mt-1 text-[12px] text-muted">
+                {baseline && !includeHistory
+                  ? `No orders on or after the revenue baseline (${formatDateTime(baseline)}).`
+                  : `Nothing was ordered in ${range.label}.`}
+              </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -364,7 +478,13 @@ export default async function AccountsPage({
                             cancelled ? "text-muted line-through" : "text-muted"
                           }`}
                         >
-                          {order.shipping === 0 ? "Free" : money(order.shipping)}
+                          {order.free_delivery_reason === "offer" ? (
+                            <FreeDeliveryBadge className={cancelled ? "opacity-60" : ""} />
+                          ) : order.shipping === 0 ? (
+                            "Free"
+                          ) : (
+                            money(order.shipping)
+                          )}
                         </td>
                         <td className="px-4 py-2.5 text-right font-medium tabular-nums text-ink">
                           {money(order.total)}
@@ -474,9 +594,10 @@ export default async function AccountsPage({
               </ul>
             )}
 
-            <div className="flex items-center justify-between border-t border-line bg-raised px-4 py-2.5 text-[12px]">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line bg-raised px-4 py-2.5 text-[12px]">
               <span className="text-muted">
-                +{money(offlineSales)} income · −{money(expenses)} expenses
+                +{money(payments.total)} payments · +{money(offlineSales)} other · −
+                {money(expenses)} expenses
               </span>
               <span className={`font-semibold tabular-nums ${net >= 0 ? "text-ink" : "text-danger"}`}>
                 Net {money(net)}

@@ -7,10 +7,13 @@ import { useFormStatus } from "react-dom";
 import { placeOrder, type CheckoutState } from "@/app/(shop)/actions";
 import { BookingReminder } from "./BookingReminder";
 import { useCart } from "./CartProvider";
+import { FreeDeliveryBadge } from "./FreeDeliveryBadge";
+import { MetaInitiateCheckout } from "@/components/MetaInitiateCheckout";
 import { PaymentNotice } from "./PaymentNotice";
 import { ProductArt } from "./ProductArt";
 import { cartLineKey, money } from "@/lib/utils";
 import { shippingForZone, type DeliveryFees, type DeliveryZone } from "@/lib/delivery";
+import { deliveryOfferApplies, type DeliveryOffer } from "@/lib/delivery-offer";
 import type { StoreContact } from "@/lib/settings";
 
 const initial: CheckoutState = {};
@@ -72,9 +75,11 @@ function Field({
 export function CheckoutForm({
   fees,
   contact,
+  deliveryOffer,
 }: {
   fees: DeliveryFees;
   contact: StoreContact;
+  deliveryOffer: DeliveryOffer;
 }) {
   const [state, formAction] = useActionState(placeOrder, initial);
   const { lines, ready, subtotal, clear } = useCart();
@@ -110,9 +115,12 @@ export function CheckoutForm({
     );
   }
 
-  const shipping = shippingForZone(fees, zone, subtotal);
+  const offerFree = deliveryOfferApplies(deliveryOffer, lines);
+  const freeDelivery = offerFree || (fees.freeEnabled && subtotal >= fees.freeThreshold);
+  const shipping = shippingForZone(fees, zone, subtotal, offerFree);
   const total = subtotal + shipping;
-  const freeDelivery = fees.freeEnabled && subtotal >= fees.freeThreshold;
+  const hasPreorder = lines.some((line) => line.preorder);
+  const checkoutHint = contact.bookingWarning.checkoutHint.trim();
 
   return (
     <div className="mx-auto max-w-[1080px] px-4 py-8 sm:px-5 sm:py-12">
@@ -125,13 +133,22 @@ export function CheckoutForm({
       </nav>
 
       <h1 className="mt-4 font-display text-[34px] font-semibold text-ink">Checkout</h1>
-      <p className="mt-1 text-[13px] text-muted">
-        {contact.onlinePaymentEnabled
-          ? "Cash on delivery. After placing your order you can pay booking money or the full amount by bKash or Nagad."
-          : "Cash on delivery. Pay the courier when your order arrives."}
-      </p>
+      {contact.onlinePaymentEnabled ? (
+        checkoutHint ? (
+          <p className="mt-1 text-[13px] text-muted">{checkoutHint}</p>
+        ) : null
+      ) : (
+        <p className="mt-1 text-[13px] text-muted">
+          Cash on delivery. Pay the courier when your order arrives.
+        </p>
+      )}
 
       <form action={formAction} className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <MetaInitiateCheckout
+          value={subtotal}
+          contentIds={lines.map((l) => l.productId)}
+          numItems={lines.reduce((n, l) => n + l.qty, 0)}
+        />
         <input
           type="hidden"
           name="items"
@@ -149,6 +166,13 @@ export function CheckoutForm({
           {state.error && (
             <div className="rounded-[6px] border border-danger/30 bg-danger-soft px-4 py-3 text-[13px] text-danger">
               {state.error}
+            </div>
+          )}
+
+          {hasPreorder && (
+            <div className="rounded-[6px] border border-warning/30 bg-warning-soft px-4 py-3 text-[12px] font-medium text-warning">
+              This order includes a pre-order. We will dispatch it as soon as the
+              product is back in stock.
             </div>
           )}
 
@@ -222,16 +246,24 @@ export function CheckoutForm({
                             active ? "text-brand-ink" : "text-ink"
                           }`}
                         >
-                          {freeDelivery ? "Free" : money(option.fee)}
+                          {offerFree ? (
+                            <FreeDeliveryBadge />
+                          ) : freeDelivery ? (
+                            "Free"
+                          ) : (
+                            money(option.fee)
+                          )}
                         </span>
                       </label>
                     );
                   })}
                 </div>
                 <p className="mt-1 text-[11px] text-muted">
-                  {freeDelivery
-                    ? `Free delivery unlocked — your order is over ${money(fees.freeThreshold)}.`
-                    : "Delivery charge is added to your total."}
+                  {offerFree
+                    ? "Free delivery unlocked — your selected products qualify for the offer."
+                    : freeDelivery
+                      ? `Free delivery unlocked — your order is over ${money(fees.freeThreshold)}.`
+                      : "Delivery charge is added to your total."}
                 </p>
               </div>
               <div className="sm:col-span-2">
@@ -294,10 +326,17 @@ export function CheckoutForm({
                     <p className="line-clamp-2 text-[12px] font-medium leading-snug text-ink">
                       {line.name}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-muted">
-                      {line.sku}
-                      {line.color ? ` · ${line.color}` : ""}
-                      {line.size ? ` · Size ${line.size}` : ""}
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted">
+                      <span>
+                        {line.sku}
+                        {line.color ? ` · ${line.color}` : ""}
+                        {line.size ? ` · Size ${line.size}` : ""}
+                      </span>
+                      {line.preorder && (
+                        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-semibold text-warning">
+                          Pre-order
+                        </span>
+                      )}
                     </p>
                   </div>
                   <span className="text-[12px] font-medium tabular-nums">
@@ -307,6 +346,13 @@ export function CheckoutForm({
               ))}
             </ul>
 
+            {hasPreorder && (
+              <p className="mt-3 rounded-[6px] bg-warning-soft px-3 py-2 text-[11px] font-medium text-warning">
+                Pre-order items do not reserve stock. We will contact you with the
+                expected dispatch date.
+              </p>
+            )}
+
             <dl className="mt-3 space-y-2 border-t border-line pt-3 text-[13px]">
               <div className="flex justify-between">
                 <dt className="text-muted">Subtotal</dt>
@@ -315,7 +361,17 @@ export function CheckoutForm({
               <div className="flex justify-between gap-4">
                 <dt className="text-muted">Delivery</dt>
                 <dd className="text-right tabular-nums">
-                  <span className="block">{shipping === 0 ? "Free" : money(shipping)}</span>
+                  <span className="block">
+                    {shipping === 0 ? (
+                      offerFree ? (
+                        <FreeDeliveryBadge />
+                      ) : (
+                        "Free"
+                      )
+                    ) : (
+                      money(shipping)
+                    )}
+                  </span>
                   <span className="block text-[11px] text-muted">
                     {zone === "outside" ? "Outside Dhaka" : "Inside Dhaka"}
                   </span>

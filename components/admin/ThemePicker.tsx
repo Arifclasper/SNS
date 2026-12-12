@@ -2,10 +2,16 @@
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { saveStorefrontTheme, type AdminState } from "@/app/admin/actions";
-import type {
-  StorefrontTheme,
-  StorefrontThemeMode,
+import {
+  saveStorefrontThemeWithCustom,
+  type ThemeActionState,
+} from "@/app/admin/theme-actions";
+import { ThemeCustomFields } from "@/components/admin/ThemeCustomFields";
+import {
+  EMPTY_THEME_CUSTOM,
+  type StorefrontTheme,
+  type StorefrontThemeMode,
+  type ThemeCustom,
 } from "@/lib/storefront-theme";
 
 const GROUPS: { mode: StorefrontThemeMode; title: string }[] = [
@@ -148,16 +154,23 @@ function ThemeCard({
 export function ThemePicker({
   themes,
   current,
+  custom,
 }: {
   themes: StorefrontTheme[];
   current: string;
+  custom: ThemeCustom;
 }) {
-  const [state, formAction] = useActionState<AdminState, FormData>(
-    saveStorefrontTheme,
+  const [state, formAction] = useActionState<ThemeActionState, FormData>(
+    saveStorefrontThemeWithCustom,
     {},
   );
   const [selected, setSelected] = useState(current);
-  const selectedTheme = themes.find((theme) => theme.id === selected) ?? null;
+  const [customTheme, setCustomTheme] = useState<ThemeCustom>(
+    custom ?? EMPTY_THEME_CUSTOM,
+  );
+  const selectedTheme =
+    themes.find((theme) => theme.id === selected) ?? themes[0];
+  if (!selectedTheme) return null;
 
   return (
     <form action={formAction} className="space-y-6">
@@ -191,6 +204,15 @@ export function ThemePicker({
           </fieldset>
         );
       })}
+
+      <ThemeCustomFields
+        idPrefix="storefront-theme"
+        base={selectedTheme}
+        presetName={selectedTheme.name}
+        custom={customTheme}
+        onChange={setCustomTheme}
+        surfaceLabel="Page background"
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <p className="text-[12px] text-muted">

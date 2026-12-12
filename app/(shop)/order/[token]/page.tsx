@@ -2,11 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClearCart } from "@/components/ClearCart";
+import { FreeDeliveryBadge } from "@/components/FreeDeliveryBadge";
+import { MetaPurchase } from "@/components/MetaPurchase";
 import { OrderPaymentPanel } from "@/components/OrderPaymentPanel";
 import { OrderStatusTimeline } from "@/components/OrderStatusTimeline";
 import { PaymentNotice } from "@/components/PaymentNotice";
 import { ReceiptDownload } from "@/components/ReceiptDownload";
 import { getOrderByToken, getOrderItems, getSettings } from "@/lib/queries";
+import {
+  dueAmountOf,
+  paidAmountOf,
+  paymentStateLabel,
+  paymentStateOf,
+  paymentStateTone,
+} from "@/lib/payments";
 import { storeContact } from "@/lib/settings";
 import {
   formatDateTime,
@@ -41,19 +50,52 @@ export default async function OrderPage({
       : order.payment_method === "nagad"
         ? "Nagad"
         : "Cash on delivery";
-  const paidAmount =
-    order.payment_status !== "due" ? order.payment_amount ?? 0 : 0;
-  const remaining = Math.max(0, order.total - paidAmount);
-  const paymentPill =
-    order.payment_status === "paid"
-      ? { label: "Paid", className: "bg-success-soft text-success" }
-      : order.payment_status === "pending"
-        ? { label: "Pending verification", className: "bg-warning-soft text-warning" }
-        : { label: "Unpaid", className: "bg-raised text-muted" };
+  const paymentState = paymentStateOf(order);
+  const paidAmount = paidAmountOf(order);
+  const dueAmount = dueAmountOf(order);
+  const paymentTone = paymentStateTone(order);
+  const paymentPill = {
+    label: paymentStateLabel(order),
+    className:
+      paymentTone === "success"
+        ? "bg-success-soft text-success"
+        : paymentTone === "warning"
+          ? "bg-warning-soft text-warning"
+          : "bg-raised text-muted",
+  };
+  const thirdStep =
+    paymentState === "full_paid"
+      ? { title: "Already paid", body: "No payment is needed on delivery." }
+      : paymentState === "booking_paid"
+        ? {
+            title: "Pay the rest on arrival",
+            body: `Pay the remaining ${money(dueAmount)} to the courier.`,
+          }
+        : paymentState === "pending"
+          ? {
+              title: "Payment under review",
+              body: "We are verifying your payment. Keep your TrxID handy and pay any remaining amount on delivery once it is confirmed.",
+            }
+          : {
+              title: "You pay on arrival",
+              body: "Cash to the courier. Inspect before you pay.",
+            };
 
   return (
     <div className="mx-auto max-w-[760px] px-5 py-14">
-      {placed === "1" && <ClearCart />}
+      {placed === "1" && (
+        <>
+          <ClearCart />
+          <MetaPurchase
+            orderCode={order.code}
+            value={order.total}
+            contentIds={items
+              .map((item) => item.product_id)
+              .filter((id): id is string => Boolean(id))}
+            numItems={items.reduce((count, item) => count + item.qty, 0)}
+          />
+        </>
+      )}
 
       <div className="text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success-soft text-success">
@@ -74,13 +116,27 @@ export default async function OrderPage({
         </p>
       </div>
 
-      {order.payment_status === "paid" ? (
+      {paymentState === "booking_paid" || paymentState === "full_paid" ? (
         <div className="mt-8 rounded-[14px] bg-success-soft px-5 py-4">
           <p className="text-[13px] font-semibold text-success">
-            Payment received — thank you
+            {paymentState === "full_paid"
+              ? "✓ Full money received"
+              : "✓ Booking confirmed"}
           </p>
           <p className="mt-0.5 text-[12px] font-medium text-success">
-            {paymentMethodLabel} · {money(order.payment_amount ?? order.total)}
+            {paymentState === "full_paid"
+              ? `Paid ${money(paidAmount)} · Nothing due`
+              : `Paid ${money(paidAmount)} · Due ${money(dueAmount)} on delivery`}
+          </p>
+        </div>
+      ) : paymentState === "pending" ? (
+        <div className="mt-8 rounded-[14px] border border-warning/25 bg-warning-soft px-5 py-4">
+          <p className="text-[13px] font-semibold text-warning">
+            Payment pending verification
+          </p>
+          <p className="mt-0.5 text-[12px] font-medium text-warning">
+            We have your {paymentMethodLabel} payment details and will confirm them
+            shortly. You can pay any remaining amount on delivery.
           </p>
         </div>
       ) : contact.onlinePaymentEnabled ? (
@@ -102,6 +158,16 @@ export default async function OrderPage({
           </div>
         </>
       ) : null}
+
+      {order.has_preorder && (
+        <div className="mt-6 rounded-[14px] border border-warning/25 bg-warning-soft px-5 py-4">
+          <p className="text-[13px] font-semibold text-warning">Pre-order</p>
+          <p className="mt-0.5 text-[12px] font-medium text-warning">
+            One or more items in this order are pre-orders. We will dispatch them as
+            soon as stock arrives; the rest of your order may ship first.
+          </p>
+        </div>
+      )}
 
       <ReceiptDownload
         token={order.public_token ?? token}
@@ -137,7 +203,14 @@ export default async function OrderPage({
           {items.map((item) => (
             <li key={item.id} className="flex items-center justify-between gap-4 py-3.5 text-[13px]">
               <div className="min-w-0">
-                <p className="font-medium text-ink">{item.name}</p>
+                <p className="flex flex-wrap items-center gap-1.5 font-medium text-ink">
+                  {item.name}
+                  {item.preorder && (
+                    <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-semibold text-warning">
+                      Pre-order
+                    </span>
+                  )}
+                </p>
                 <p className="text-[11px] text-muted">
                   {item.sku}
                   {item.color ? ` · ${item.color}` : ""}
@@ -157,7 +230,15 @@ export default async function OrderPage({
           </div>
           <div className="flex justify-between">
             <dt className="text-muted">Delivery</dt>
-            <dd className="tabular-nums">{order.shipping === 0 ? "Free" : money(order.shipping)}</dd>
+            <dd className="tabular-nums">
+              {order.free_delivery_reason === "offer" ? (
+                <FreeDeliveryBadge />
+              ) : order.shipping === 0 ? (
+                "Free"
+              ) : (
+                money(order.shipping)
+              )}
+            </dd>
           </div>
           <div className="flex items-center justify-between">
             <dt className="text-muted">Payment</dt>
@@ -165,20 +246,33 @@ export default async function OrderPage({
               <span className={`pill ${paymentPill.className}`}>{paymentPill.label}</span>
             </dd>
           </div>
-          {paidAmount > 0 && (
-            <div className="flex justify-between">
-              <dt className="text-muted">
-                {order.payment_status === "pending" ? "Submitted" : "Paid"}
-              </dt>
-              <dd className="tabular-nums">{money(paidAmount)}</dd>
-            </div>
-          )}
+          {paymentState === "pending" &&
+            order.payment_amount !== null &&
+            order.payment_amount > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-muted">Submitted</dt>
+                <dd className="tabular-nums">{money(order.payment_amount)}</dd>
+              </div>
+            )}
+          {(paymentState === "booking_paid" || paymentState === "full_paid") &&
+            paidAmount > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-muted">Paid</dt>
+                <dd className="tabular-nums">{money(paidAmount)}</dd>
+              </div>
+            )}
           <div className="flex items-baseline justify-between border-t border-line pt-2">
             <dt className="font-medium">
-              {paidAmount > 0 ? "Remaining on delivery" : "Total to pay on delivery"}
+              {paymentState === "booking_paid" || paymentState === "full_paid"
+                ? "Remaining on delivery"
+                : "Total to pay on delivery"}
             </dt>
             <dd className="font-display text-xl font-semibold tabular-nums">
-              {money(paidAmount > 0 ? remaining : order.total)}
+              {money(
+                paymentState === "booking_paid" || paymentState === "full_paid"
+                  ? dueAmount
+                  : order.total,
+              )}
             </dd>
           </div>
         </dl>
@@ -188,19 +282,7 @@ export default async function OrderPage({
         {[
           ["1", "We call you", "Within a few hours during shop time to confirm."],
           ["2", "We pack and ship", "Courier picks it up the same or next day."],
-          [
-            "3",
-            order.payment_status === "paid" && remaining <= 0
-              ? "Already paid"
-              : paidAmount > 0
-                ? "Pay the rest on arrival"
-                : "You pay on arrival",
-            order.payment_status === "paid" && remaining <= 0
-              ? "No payment is needed on delivery."
-              : paidAmount > 0
-                ? `Pay the remaining ${money(remaining)} to the courier.`
-                : "Cash to the courier. Inspect before you pay.",
-          ],
+          ["3", thirdStep.title, thirdStep.body],
         ].map(([step, title, body]) => (
           <div key={step} className="rounded-[6px] border border-line p-4">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-on-brand">

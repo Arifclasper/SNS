@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
 import { CartView } from "@/components/CartView";
-import { getSettings, listCartSuggestions } from "@/lib/queries";
 import { deliveryFees } from "@/lib/delivery";
+import { parseDeliveryOffer } from "@/lib/delivery-offer";
+import { getSettings } from "@/lib/queries";
 import { cartSuggestionCount, storeContact } from "@/lib/settings";
+import { listSuggestedCartProducts } from "@/lib/suggestion-queries";
 
 export const metadata: Metadata = { title: "Your cart" };
 
 export default async function CartPage() {
-  const [settings, suggestions] = await Promise.all([
-    getSettings(),
-    listCartSuggestions(12),
-  ]);
+  const settings = await getSettings();
+  const suggestions = await listSuggestedCartProducts(settings, 12);
   const suggestionLimit = cartSuggestionCount(settings);
   return (
     <CartView
@@ -18,6 +18,7 @@ export default async function CartPage() {
       contact={storeContact(settings)}
       suggestions={suggestions}
       suggestionLimit={suggestionLimit}
+      deliveryOffer={parseDeliveryOffer(settings)}
     />
   );
 }

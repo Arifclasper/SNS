@@ -1,6 +1,7 @@
 import {
   BOOKING_AMOUNT,
   BOOKING_PHONE,
+  COURIERS,
   STORE_ADDRESS,
   STORE_PHONE,
 } from "./config";
@@ -11,6 +12,21 @@ import {
  * every phone number, social link and bKash ask on the site, so the owner only
  * has to change a value once in admin → Settings.
  */
+
+export type StoreBookingWarning = {
+  /** Red box header label. Blank hides the header bar. */
+  heading: string;
+  /** Main red box paragraph; blank hides the whole box. */
+  text: string;
+  /** Secondary red box line; blank hides it. */
+  note: string;
+  /** Small cart line under the checkout button; blank hides it. */
+  cartFootnote: string;
+  /** Soft notice on checkout and the customer order page. */
+  paymentNotice: string;
+  /** Intro line under the checkout heading (online payments only). */
+  checkoutHint: string;
+};
 
 export type StoreContact = {
   /** International digits, e.g. `8801618620992`. */
@@ -34,6 +50,8 @@ export type StoreContact = {
   /** Owner master switch for bKash/Nagad payments. */
   onlinePaymentEnabled: boolean;
   bookingAmount: number;
+  /** Owner-editable booking-money warning copy. */
+  bookingWarning: StoreBookingWarning;
   facebook: string;
   instagram: string;
   youtube: string;
@@ -87,6 +105,83 @@ function pick(settings: Record<string, string | undefined>, key: string): string
   return (settings[key] ?? "").trim();
 }
 
+export const BOOKING_WARNING_DEFAULTS: StoreBookingWarning = {
+  heading: "Booking money",
+  text: "Please send {amount} to bKash on {number} to confirm your order.",
+  note: "Send from your own bKash number and keep the transaction ID.",
+  cartFootnote: "Cash on delivery · bKash booking money before dispatch",
+  paymentNotice:
+    "After placing your order, send the booking money {amount} to {methods}{order} to confirm. Or pay the full amount from your order page.",
+  checkoutHint:
+    "Cash on delivery. After placing your order you can pay booking money or the full amount by bKash or Nagad.",
+};
+
+const BOOKING_WARNING_KEYS: Record<keyof StoreBookingWarning, string> = {
+  heading: "booking_warning_heading",
+  text: "booking_warning_text",
+  note: "booking_warning_note",
+  cartFootnote: "booking_warning_cart_footnote",
+  paymentNotice: "payment_notice_text",
+  checkoutHint: "checkout_payment_hint",
+};
+
+function warningValue(
+  settings: Record<string, string | undefined>,
+  key: keyof StoreBookingWarning,
+): string {
+  const raw = settings[BOOKING_WARNING_KEYS[key]];
+  // Missing setting → default. Saved blank → blank (owner hides that piece).
+  return raw === undefined ? BOOKING_WARNING_DEFAULTS[key] : raw.trim();
+}
+
+export function bookingWarning(
+  settings: Record<string, string | undefined>,
+): StoreBookingWarning {
+  return {
+    heading: warningValue(settings, "heading"),
+    text: warningValue(settings, "text"),
+    note: warningValue(settings, "note"),
+    cartFootnote: warningValue(settings, "cartFootnote"),
+    paymentNotice: warningValue(settings, "paymentNotice"),
+    checkoutHint: warningValue(settings, "checkoutHint"),
+  };
+}
+
+export const COURIER_COMPANIES_KEY = "courier_companies";
+export const MAX_COURIER_COMPANIES = 30;
+export const MAX_COURIER_NAME_LENGTH = 40;
+
+/** Managed courier list; falls back to the environment/default list. */
+export function parseCourierCompanies(
+  settings: Record<string, string | undefined>,
+): string[] {
+  const raw = settings[COURIER_COMPANIES_KEY];
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const rows: string[] = [];
+        for (const entry of parsed) {
+          const name = String(entry ?? "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, MAX_COURIER_NAME_LENGTH);
+          if (!name || name.toLowerCase() === "other" || rows.includes(name)) continue;
+          rows.push(name);
+          if (rows.length >= MAX_COURIER_COMPANIES) break;
+        }
+        if (rows.length > 0) return rows;
+      }
+    } catch {
+      /* malformed JSON falls back to the default list */
+    }
+  }
+
+  return COURIERS.map((name) => name.trim())
+    .filter((name) => name && name.toLowerCase() !== "other")
+    .slice(0, MAX_COURIER_COMPANIES);
+}
+
 export function storeContact(
   settings: Record<string, string | undefined>,
 ): StoreContact {
@@ -114,6 +209,7 @@ export function storeContact(
       paymentSetting === undefined ? true : paymentSetting.trim() !== "0",
     bookingAmount:
       Number.isFinite(amount) && amount > 0 ? Math.trunc(amount) : BOOKING_AMOUNT,
+    bookingWarning: bookingWarning(settings),
     facebook: httpUrl(pick(settings, "facebook_url")),
     instagram: httpUrl(pick(settings, "instagram_url")),
     youtube: httpUrl(pick(settings, "youtube_url")),

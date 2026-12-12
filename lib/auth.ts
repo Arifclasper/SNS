@@ -83,11 +83,21 @@ export async function isAuthed(): Promise<boolean> {
   return verifyAdminToken(store.get(ADMIN_COOKIE)?.value);
 }
 
-export async function signIn(password: string): Promise<boolean> {
+/**
+ * Verifies the current owner password without touching the session. Used by
+ * sensitive reporting actions that must re-confirm the password.
+ */
+export async function checkAdminPassword(password: string): Promise<boolean> {
+  const value = String(password ?? "");
+  if (!value) return false;
+
   const stored = await storedAdminPasswordHash();
-  const matches = stored
-    ? await verifyStoredPassword(password, stored)
-    : passwordsMatch(password, adminPassword());
+  if (stored) return verifyStoredPassword(value, stored);
+  return passwordsMatch(value, adminPassword());
+}
+
+export async function signIn(password: string): Promise<boolean> {
+  const matches = await checkAdminPassword(password);
 
   if (!matches) return false;
 

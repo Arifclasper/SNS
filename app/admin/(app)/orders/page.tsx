@@ -3,7 +3,8 @@ import { CallLink } from "@/components/admin/CallLink";
 import { DeleteOrderButton } from "@/components/admin/DeleteOrderButton";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { WhatsAppButton } from "@/components/admin/WhatsAppButton";
-import { getOrderCounts, listOrders } from "@/lib/queries";
+import { getOrderCounts, getPreorderOrderCount, listOrders } from "@/lib/queries";
+import { paymentStateLabel, paymentStateTone } from "@/lib/payments";
 import {
   formatDateTime,
   money,
@@ -14,31 +15,34 @@ import {
 
 export const metadata = { title: "Orders" };
 
-const PAYMENT_STATUS_LABEL: Record<string, string> = {
-  paid: "Paid",
-  pending: "Pending",
-  due: "Unpaid",
-};
-
-const PAYMENT_STATUS_STYLE: Record<string, string> = {
-  paid: "bg-success-soft text-success",
-  pending: "bg-warning-soft text-warning",
-  due: "bg-raised text-muted",
-};
+const PAYMENT_TONE_STYLE = {
+  success: "bg-success-soft text-success",
+  warning: "bg-warning-soft text-warning",
+  muted: "bg-raised text-muted",
+} as const;
 
 export default async function OrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; page?: string }>;
+  searchParams: Promise<{
+    status?: string;
+    q?: string;
+    page?: string;
+    preorder?: string;
+  }>;
 }) {
   const sp = await searchParams;
   const status = sp.status ?? "all";
   const q = sp.q?.trim() ?? "";
   const page = Math.max(1, Number(sp.page) || 1);
+  const preorderOnly = sp.preorder === "1";
 
-  const counts = await getOrderCounts();
+  const [counts, preorderCount] = await Promise.all([
+    getOrderCounts(),
+    getPreorderOrderCount(),
+  ]);
   const totalAll = Object.values(counts).reduce((a, b) => a + b, 0);
-  const result = await listOrders({ status, q, page });
+  const result = await listOrders({ status, q, page, preorder: preorderOnly });
 
   const tabHref = (value: string) => {
     const params = new URLSearchParams();
@@ -47,9 +51,16 @@ export default async function OrdersPage({
     return `/admin/orders${params.toString() ? `?${params}` : ""}`;
   };
 
+  const preorderHref = () => {
+    const params = new URLSearchParams({ preorder: "1" });
+    if (q) params.set("q", q);
+    return `/admin/orders?${params.toString()}`;
+  };
+
   const pageHref = (n: number) => {
     const params = new URLSearchParams();
-    if (status !== "all") params.set("status", status);
+    if (preorderOnly) params.set("preorder", "1");
+    else if (status !== "all") params.set("status", status);
     if (q) params.set("q", q);
     if (n > 1) params.set("page", String(n));
     return `/admin/orders${params.toString() ? `?${params}` : ""}`;
@@ -66,17 +77,29 @@ export default async function OrdersPage({
         <Link
           href={tabHref("all")}
           className={`rounded-[6px] px-3 py-1.5 text-[12px] font-medium ${
-            status === "all" ? "bg-ink text-white" : "text-ink-soft hover:bg-raised"
+            !preorderOnly && status === "all"
+              ? "bg-ink text-white"
+              : "text-ink-soft hover:bg-raised"
           }`}
         >
           All <span className="opacity-60">{totalAll}</span>
+        </Link>
+        <Link
+          href={preorderHref()}
+          className={`rounded-[6px] px-3 py-1.5 text-[12px] font-medium ${
+            preorderOnly ? "bg-warning text-white" : "text-ink-soft hover:bg-raised"
+          }`}
+        >
+          Pre-orders <span className="opacity-60">{preorderCount}</span>
         </Link>
         {ORDER_STATUSES.map((value) => (
           <Link
             key={value}
             href={tabHref(value)}
             className={`rounded-[6px] px-3 py-1.5 text-[12px] font-medium ${
-              status === value ? "bg-ink text-white" : "text-ink-soft hover:bg-raised"
+              !preorderOnly && status === value
+                ? "bg-ink text-white"
+                : "text-ink-soft hover:bg-raised"
             }`}
           >
             {ORDER_STATUS_LABEL[value]} <span className="opacity-60">{counts[value] ?? 0}</span>
@@ -84,6 +107,7 @@ export default async function OrdersPage({
         ))}
 
         <form className="ml-auto flex items-center gap-2" action="/admin/orders">
+          {preorderOnly && <input type="hidden" name="preorder" value="1" />}
           {status !== "all" && <input type="hidden" name="status" value={status} />}
           <input
             name="q"
@@ -152,9 +176,12 @@ export default async function OrdersPage({
                         <span className={`pill ${ORDER_STATUS_STYLE[order.status]}`}>
                           {ORDER_STATUS_LABEL[order.status]}
                         </span>
-                        {(order.payment_method !== "cod" || order.payment_status !== "due") && (
-                          <span className={`pill ${PAYMENT_STATUS_STYLE[order.payment_status]}`}>
-                            {PAYMENT_STATUS_LABEL[order.payment_status]}
+                        <span className={`pill ${PAYMENT_TONE_STYLE[paymentStateTone(order)]}`}>
+                          {paymentStateLabel(order)}
+                        </span>
+                        {order.has_preorder && (
+                          <span className="pill bg-warning-soft text-warning">
+                            Pre-order
                           </span>
                         )}
                       </div>

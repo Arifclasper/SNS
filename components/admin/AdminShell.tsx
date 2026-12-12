@@ -11,12 +11,14 @@ import {
   getAdminTheme,
   type AdminThemeGif,
 } from "@/lib/admin-theme";
+import type { ThemeCustom } from "@/lib/storefront-theme";
 
 const NAV = [
   { href: "/admin", label: "Dashboard", icon: "grid", exact: true },
   { href: "/admin/analytics", label: "Visitors", icon: "chart" },
   { href: "/admin/homepage", label: "Homepage", icon: "image" },
   { href: "/admin/promotions", label: "Promotions", icon: "flame" },
+  { href: "/admin/ads", label: "Meta ads", icon: "megaphone" },
   { href: "/admin/appearance", label: "Appearance", icon: "palette" },
   { href: "/admin/categories", label: "Categories", icon: "tree" },
   { href: "/admin/products", label: "Products", icon: "box" },
@@ -131,6 +133,13 @@ function Icon({ name }: { name: string }) {
           <path d="M12 22c4 0 7-2.7 7-6.7 0-2.8-1.7-5.1-3.8-7.3-.6 1.5-1.6 2.5-2.7 2.5-.8-2-2.2-3.7-4-4.5.2 3-1.5 4.6-2.7 6.2A8.4 8.4 0 0 0 5 15.3C5 19.3 8 22 12 22Z" />
         </svg>
       );
+    case "megaphone":
+      return (
+        <svg {...common}>
+          <path d="m3 11 18-5v12L3 14v-3Z" />
+          <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+        </svg>
+      );
     case "notebook":
       return (
         <svg {...common}>
@@ -162,9 +171,9 @@ export function AdminShell({
   storeLogo,
   storeName,
   unreadMessages = 0,
-  hotMode = false,
   adminThemeId = "rose",
   adminGif = null,
+  adminThemeCustom,
 }: {
   children: React.ReactNode;
   adminName?: string;
@@ -172,9 +181,9 @@ export function AdminShell({
   storeLogo?: string;
   storeName?: string;
   unreadMessages?: number;
-  hotMode?: boolean;
   adminThemeId?: string;
   adminGif?: AdminThemeGif | null;
+  adminThemeCustom?: ThemeCustom;
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -185,7 +194,7 @@ export function AdminShell({
   const topbarStoreName = storeName?.trim() || STORE_NAME;
   const shortStoreName = topbarStoreName.split(/\s+/)[0] || STORE_SHORT_NAME;
   const theme = getAdminTheme(adminThemeId);
-  const look = adminThemeLook(adminThemeId, adminGif);
+  const look = adminThemeLook(adminThemeId, adminGif, adminThemeCustom);
   const sidebarInvert = look.sidebarInvert;
   const topbarInvert = look.topbarInvert;
 
@@ -211,11 +220,6 @@ export function AdminShell({
             <span className="font-brand-serif -mt-0.5 text-[18px] font-medium italic leading-tight text-muted">
               collection
             </span>
-            {hotMode && (
-              <span className="admin-fire-badge mt-1.5 inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[8px] font-bold uppercase tracking-[0.16em]">
-                Hot mode
-              </span>
-            )}
           </span>
         </Link>
       </div>

@@ -30,7 +30,7 @@ import {
   type HomepageReviewSection,
   type HomepageSectionCopy,
 } from "@/lib/homepage-content";
-import { resolveWatermarkMedia } from "@/lib/watermark";
+import { resolveWatermarkMedia, WATERMARK_OPACITY_KEY } from "@/lib/watermark";
 import type { HeroContent, HeroOffer, HeroSlide } from "@/lib/types";
 
 type ProductOption = { id: string; name: string; image: string | null; slug: string };
@@ -293,6 +293,7 @@ export function HomepageSettingsForm({
   feesOutside,
   currencySymbol,
   welcomeAudioText,
+  watermarkOpacity: initialWatermarkOpacity,
 }: {
   hero: HeroContent;
   products: ProductOption[];
@@ -303,12 +304,14 @@ export function HomepageSettingsForm({
   feesOutside: number;
   currencySymbol: string;
   welcomeAudioText: string;
+  watermarkOpacity: number;
 }) {
   const [offer, setOffer] = useState<HeroOffer>(hero.offer);
   const [upcoming, setUpcoming] = useState<HeroSlide>(hero.upcoming);
   const [slides, setSlides] = useState<HeroSlide[]>(hero.carousel);
   const [logo, setLogo] = useState(initialLogo);
   const [watermark, setWatermark] = useState(initialWatermark);
+  const [watermarkOpacity, setWatermarkOpacity] = useState(initialWatermarkOpacity);
   const [pick, setPick] = useState("");
   const [speechSupported, setSpeechSupported] = useState(false);
 
@@ -476,6 +479,11 @@ export function HomepageSettingsForm({
       <input type="hidden" name="hero_carousel" value={JSON.stringify(slides)} />
       <input type="hidden" name="store_logo" value={logo} />
       <input type="hidden" name="homepage_watermark" value={watermark} />
+      <input
+        type="hidden"
+        name={WATERMARK_OPACITY_KEY}
+        value={String(watermarkOpacity)}
+      />
       <input type="hidden" name="homepage_cta_primary" value={JSON.stringify(primary)} />
       <input
         type="hidden"
@@ -1257,14 +1265,16 @@ export function HomepageSettingsForm({
                     autoPlay
                     loop
                     playsInline
-                    className="h-full w-full object-cover opacity-70"
+                    style={{ opacity: watermarkOpacity / 100 }}
+                    className="h-full w-full object-cover"
                   />
                 ) : (
                   <img
                     src={watermarkMedia.src}
                     alt=""
                     aria-hidden="true"
-                    className="h-full w-full object-cover opacity-70"
+                    style={{ opacity: watermarkOpacity / 100 }}
+                    className="h-full w-full object-cover"
                   />
                 )
               ) : (
@@ -1282,6 +1292,26 @@ export function HomepageSettingsForm({
                 hint="Upload a picture, or paste an image, GIF, MP4 or WebM URL. Giphy GIFs automatically play as smooth video."
               />
             </div>
+          </div>
+
+          <div className="mt-4">
+            <label htmlFor="homepage-watermark-opacity" className="label">
+              Watermark opacity · {watermarkOpacity}%
+            </label>
+            <input
+              id="homepage-watermark-opacity"
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={watermarkOpacity}
+              onChange={(event) => setWatermarkOpacity(Number(event.target.value))}
+              className="w-full accent-brand"
+            />
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Lower values keep the hero text easy to read. At 0% the watermark is hidden
+              completely and is not downloaded by visitors.
+            </p>
           </div>
         </div>
       </section>

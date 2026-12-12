@@ -103,9 +103,12 @@ export function SiteHeader({
     <header ref={headerRef} className="sticky top-0 z-40">
       {announcementItems.length > 0 && (
         <div className="announcement-bar">
-          <div className="mx-auto flex min-h-9 max-w-[1280px] flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-4 py-1.5 text-center text-[10px] font-medium leading-snug tracking-[0.08em] uppercase sm:gap-x-2 sm:text-[11px] sm:tracking-[0.12em]">
+          <div className="mx-auto flex min-h-9 w-full min-w-0 max-w-[1280px] flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 overflow-hidden px-3 py-1.5 text-center text-[10px] font-medium leading-snug tracking-[0.08em] uppercase sm:gap-x-2 sm:px-4 sm:text-[11px] sm:tracking-[0.12em]">
             {announcementItems.map((item, index) => (
-              <span key={`${item}-${index}`} className="whitespace-nowrap">
+              <span
+                key={`${item}-${index}`}
+                className="block w-full min-w-0 whitespace-normal break-words text-balance [overflow-wrap:anywhere] sm:inline sm:w-auto sm:whitespace-nowrap"
+              >
                 {index > 0 && <span className="hidden sm:inline">· </span>}
                 {item}
               </span>

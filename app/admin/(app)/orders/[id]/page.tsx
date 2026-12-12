@@ -1,17 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CallLink } from "@/components/admin/CallLink";
+import { CourierPicker } from "@/components/admin/CourierPicker";
 import { DeleteOrderButton } from "@/components/admin/DeleteOrderButton";
 import { DownloadReceiptOnLoad } from "@/components/admin/DownloadReceiptOnLoad";
 import { MarkOrderSeen } from "@/components/admin/MarkOrderSeen";
+import { OrderPaymentControls } from "@/components/admin/OrderPaymentControls";
+import { PaymentQuickActions } from "@/components/admin/PaymentQuickActions";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { WhatsAppButton } from "@/components/admin/WhatsAppButton";
-import { getOrderById, getOrderItems } from "@/lib/queries";
-import {
-  saveOrderTracking,
-  setOrderPaymentStatus,
-  updateOrderStatus,
-} from "@/app/admin/actions";
+import { FreeDeliveryBadge } from "@/components/FreeDeliveryBadge";
+import { getOrderById, getOrderItems, getSettings } from "@/lib/queries";
+import { updateOrderStatus } from "@/app/admin/actions";
+import { saveOrderTrackingCustom } from "@/app/admin/courier-actions";
 import {
   formatDateTime,
   money,
@@ -19,32 +20,9 @@ import {
   ORDER_STATUS_LABEL,
   ORDER_STATUS_STYLE,
 } from "@/lib/utils";
-import { COURIERS } from "@/lib/config";
+import { parseCourierCompanies } from "@/lib/settings";
 
 export const metadata = { title: "Order" };
-
-const PAYMENT_METHOD_LABEL: Record<string, string> = {
-  cod: "Cash on delivery",
-  bkash: "bKash",
-  nagad: "Nagad",
-};
-
-const PAYMENT_KIND_LABEL: Record<string, string> = {
-  full: "Full payment",
-  booking: "Booking money",
-};
-
-const PAYMENT_STATUS_LABEL: Record<string, string> = {
-  paid: "Paid",
-  pending: "Pending verification",
-  due: "Unpaid",
-};
-
-const PAYMENT_STATUS_STYLE: Record<string, string> = {
-  paid: "bg-success-soft text-success",
-  pending: "bg-warning-soft text-warning",
-  due: "bg-raised text-muted",
-};
 
 export default async function OrderDetailPage({
   params,
@@ -64,14 +42,12 @@ export default async function OrderDetailPage({
   const order = await getOrderById(id);
   if (!order) notFound();
 
-  const items = await getOrderItems(order.id);
+  const [items, settings] = await Promise.all([
+    getOrderItems(order.id),
+    getSettings(),
+  ]);
+  const couriers = parseCourierCompanies(settings);
   const itemCount = items.reduce((sum, item) => sum + item.qty, 0);
-
-  const couriers = COURIERS;
-  const courierOptions =
-    order.courier && !couriers.includes(order.courier)
-      ? [...couriers, order.courier]
-      : couriers;
 
   return (
     <>
@@ -88,7 +64,7 @@ export default async function OrderDetailPage({
         title={order.customer_name}
         description={`Placed ${formatDateTime(order.created_at)} · ${itemCount} ${
           itemCount === 1 ? "item" : "items"
-        }`}
+        }${order.has_preorder ? " · Pre-order" : ""}`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             {order.status === "cancelled" ? (
@@ -163,9 +139,17 @@ export default async function OrderDetailPage({
           {sp.error}
         </div>
       )}
-      {sp.payment === "1" && (
+      {sp.payment && (
         <div className="mb-5 rounded-[6px] border border-success/25 bg-success-soft px-4 py-3 text-[13px] text-success">
-          Payment status updated.
+          {sp.payment === "booking"
+            ? "Booking money confirmed."
+            : sp.payment === "full"
+              ? "Full payment confirmed."
+              : sp.payment === "unpaid"
+                ? "Order marked unpaid."
+                : sp.payment === "claimed"
+                  ? "Claimed payment confirmed."
+                  : "Payment status updated."}
         </div>
       )}
 
@@ -183,7 +167,14 @@ export default async function OrderDetailPage({
               {items.map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-4 px-5 py-3.5">
                   <div className="min-w-0">
-                    <p className="text-[13px] font-medium text-ink">{item.name}</p>
+                    <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-ink">
+                      {item.name}
+                      {item.preorder && (
+                        <span className="pill bg-warning-soft text-warning">
+                          Pre-order
+                        </span>
+                      )}
+                    </p>
                     <p className="text-[11px] text-muted">
                       {item.sku}
                       {item.color ? ` · ${item.color}` : ""}
@@ -200,6 +191,13 @@ export default async function OrderDetailPage({
               ))}
             </ul>
 
+            {order.has_preorder && (
+              <p className="border-t border-line bg-warning-soft/50 px-5 py-2.5 text-[11px] font-medium leading-relaxed text-warning">
+                Pre-order lines were accepted without deducting stock. Cancelling,
+                editing or deleting this order will not return stock for them.
+              </p>
+            )}
+
             <dl className="space-y-2 border-t border-line px-5 py-4 text-[13px]">
               <div className="flex justify-between">
                 <dt className="text-muted">Subtotal</dt>
@@ -208,7 +206,13 @@ export default async function OrderDetailPage({
               <div className="flex justify-between">
                 <dt className="text-muted">Delivery</dt>
                 <dd className="tabular-nums">
-                  {order.shipping === 0 ? "Free" : money(order.shipping)}
+                  {order.free_delivery_reason === "offer" ? (
+                    <FreeDeliveryBadge />
+                  ) : order.shipping === 0 ? (
+                    "Free"
+                  ) : (
+                    money(order.shipping)
+                  )}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between border-t border-line pt-2">
@@ -262,108 +266,16 @@ export default async function OrderDetailPage({
         </div>
 
         <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
-          <section className="card p-5">
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="text-[13px] font-semibold text-ink">Payment</h2>
-              <span className={`pill ${PAYMENT_STATUS_STYLE[order.payment_status]}`}>
-                {PAYMENT_STATUS_LABEL[order.payment_status]}
-              </span>
-            </div>
-            <dl className="mt-3 space-y-2.5 text-[13px]">
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted">Method</dt>
-                <dd className="font-medium">{PAYMENT_METHOD_LABEL[order.payment_method]}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted">Kind</dt>
-                <dd className="font-medium">
-                  {order.payment_kind ? PAYMENT_KIND_LABEL[order.payment_kind] : "—"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted">Expected / claimed amount</dt>
-                <dd className="font-medium tabular-nums">
-                  {order.payment_amount === null ? "—" : money(order.payment_amount)}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted">TrxID</dt>
-                <dd
-                  className={`min-w-0 break-all text-right ${
-                    order.payment_ref ? "font-mono text-[12px] text-ink-soft" : "text-muted"
-                  }`}
-                >
-                  {order.payment_ref || "Not provided"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted">Sender</dt>
-                <dd
-                  className={`text-right ${
-                    order.payment_sender ? "font-medium tabular-nums" : "text-muted"
-                  }`}
-                >
-                  {order.payment_sender || "Not provided"}
-                </dd>
-              </div>
-              {order.paid_at && (
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted">Paid at</dt>
-                  <dd className="text-right font-medium tabular-nums">
-                    {formatDateTime(order.paid_at)}
-                  </dd>
-                </div>
-              )}
-            </dl>
-            <form action={setOrderPaymentStatus} className="mt-4">
-              <input type="hidden" name="id" value={order.id} />
-              {order.payment_status === "paid" ? (
-                <button
-                  type="submit"
-                  name="payment_status"
-                  value="due"
-                  className="btn btn-secondary btn-sm"
-                >
-                  Mark as unpaid
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  name="payment_status"
-                  value="paid"
-                  className="btn btn-primary btn-sm"
-                >
-                  Mark payment received
-                </button>
-              )}
-            </form>
-          </section>
+          <OrderPaymentControls order={order} returnTo={`/admin/orders/${order.id}`} />
 
           <section className="card p-5">
             <h2 className="text-[13px] font-semibold text-ink">Delivery tracking</h2>
             <p className="mt-1 text-[11px] leading-relaxed text-muted">
               Saved on the order and added to the receipt PDF for the shipping label.
             </p>
-            <form action={saveOrderTracking} className="mt-3 space-y-3">
+            <form action={saveOrderTrackingCustom} className="mt-3 space-y-3">
               <input type="hidden" name="id" value={order.id} />
-              <div>
-                <label htmlFor="courier" className="label">
-                  Courier
-                </label>
-                <select
-                  id="courier"
-                  name="courier"
-                  defaultValue={order.courier ?? ""}
-                  className="input"
-                >
-                  <option value="">Not assigned</option>
-                  {courierOptions.map((courier) => (
-                    <option key={courier} value={courier}>
-                      {courier}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <CourierPicker initialCourier={order.courier} couriers={couriers} />
               <div>
                 <label htmlFor="tracking_id" className="label">
                   Third-party delivery / fast track ID
@@ -377,7 +289,8 @@ export default async function OrderDetailPage({
                   maxLength={64}
                 />
                 <p className="mt-1 text-[11px] text-muted">
-                  Leave blank until the parcel is handed to the courier.
+                  Required when a courier is selected. Leave blank with “Not assigned”
+                  until the parcel is handed over.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -410,6 +323,22 @@ export default async function OrderDetailPage({
               Cancelling an order returns every item to stock automatically, and records it in
               the stock history.
             </p>
+
+            <div className="mt-4 border-t border-line pt-4">
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                Payment
+              </h3>
+              <div className="mt-2">
+                <PaymentQuickActions
+                  order={order}
+                  returnTo={`/admin/orders/${order.id}`}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
+                Booking paid adds only the booking money to revenue. Mark remaining paid
+                adds the balance. Full details and history are in the Payment card above.
+              </p>
+            </div>
           </section>
 
           <section className="card border-danger/20 p-5">

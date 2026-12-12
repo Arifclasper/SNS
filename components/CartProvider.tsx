@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import type { CartLine } from "@/lib/types";
+import { trackMeta } from "@/lib/meta-client";
 import { cartLineKey } from "@/lib/utils";
 
 const KEY = "sns_cart_v2";
@@ -40,6 +41,7 @@ function normalized(lines: CartLine[]): CartLine[] {
       size: line.size ?? null,
       colorId: isObjectId(line.colorId) ? line.colorId : null,
       color: line.color ?? null,
+      preorder: Boolean(line.preorder),
     }));
 }
 
@@ -70,6 +72,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const addSize = line.size ?? null;
     const addColorId = line.colorId ?? null;
     const addKey = cartLineKey(line.productId, addSize, addColorId);
+
+    // One central AddToCart event covers the product page, quick-add and the
+    // cart's suggestion strip.
+    if (qty > 0) {
+      trackMeta("AddToCart", {
+        content_ids: [line.productId],
+        content_name: line.name,
+        content_type: "product",
+        value: line.price * qty,
+        currency: "BDT",
+      });
+    }
+
     setLines((current) => {
       const existing = current.find(
         (l) => cartLineKey(l.productId, l.size, l.colorId) === addKey,

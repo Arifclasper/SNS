@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { OrderEditForm } from "@/components/admin/OrderEditForm";
 import { getOrderById, getOrderItems, getProductStockOptions, getSettings } from "@/lib/queries";
 import { deliveryFees } from "@/lib/delivery";
+import { parseDeliveryOffer } from "@/lib/delivery-offer";
 
 export const metadata = { title: "Edit order" };
 
@@ -69,6 +70,7 @@ export default async function EditOrderPage({
     getSettings(),
   ]);
   const fees = deliveryFees(settings);
+  const deliveryOffer = parseDeliveryOffer(settings);
 
   return (
     <>
@@ -97,11 +99,20 @@ export default async function EditOrderPage({
         }
       />
 
+      {(order.has_preorder || items.some((item) => item.preorder)) && (
+        <div className="mb-5 max-w-[920px] rounded-[6px] border border-warning/25 bg-warning-soft px-4 py-3 text-[12px] font-medium leading-relaxed text-warning">
+          Some lines were pre-orders and never reserved stock. Saving changes
+          re-checks every replacement line; sold-out products stay pre-orders while
+          the global Pre-order switch is on.
+        </div>
+      )}
+
       <section className="card max-w-[920px] p-5">
         <OrderEditForm
           initial={{ ...order, items }}
           products={products}
           fees={fees}
+          deliveryOffer={deliveryOffer}
           returnTo={detailHref}
           error={sp.error}
         />

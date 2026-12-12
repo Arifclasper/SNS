@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Catalog } from "@/components/Catalog";
+import { promotionBadgesForProducts } from "@/lib/promotions";
 import {
   getCategoryBySlug,
   getCategoryIdsForSlug,
   getCategoryTree,
+  getSettings,
   listProducts,
 } from "@/lib/queries";
 import { STOREFRONT_PAGE_SIZE } from "@/lib/config";
@@ -36,7 +38,10 @@ export default async function CategoryPage({
   const category = await getCategoryBySlug(slug);
   if (!category || !category.is_active) notFound();
 
-  const tree = await getCategoryTree();
+  const [tree, settings] = await Promise.all([
+    getCategoryTree(),
+    getSettings(),
+  ]);
   const parent = category.parent_id
     ? tree.find((root) => root.id === category.parent_id)
     : null;
@@ -52,6 +57,7 @@ export default async function CategoryPage({
     perPage: STOREFRONT_PAGE_SIZE,
     status: "active",
   });
+  const badges = promotionBadgesForProducts(settings, result.rows);
 
   const crumbs: { label: string; href?: string }[] = [{ label: "Home", href: "/" }];
   if (parent) crumbs.push({ label: parent.name, href: `/category/${parent.slug}` });
@@ -68,6 +74,7 @@ export default async function CategoryPage({
       crumbs={crumbs}
       tree={tree}
       products={result.rows}
+      badges={badges}
       total={result.total}
       activeSlug={category.slug}
       basePath={`/category/${category.slug}`}

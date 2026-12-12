@@ -92,6 +92,11 @@ export function SiteFooter({
                 Contact us
               </Link>
             </li>
+            <li>
+              <Link href="/privacy" className="transition-colors hover:text-on-strong">
+                Privacy
+              </Link>
+            </li>
             {footer.helpLines
               .filter((line) => line.trim())
               .map((line, index) => (

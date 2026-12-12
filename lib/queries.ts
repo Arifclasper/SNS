@@ -36,6 +36,7 @@ import {
   reviewDTO,
   stockMoveDTO,
 } from "./models";
+import { baselineDayKey, parseRevenueResetAt } from "./revenue-reset";
 import type {
   AdminReview,
   AnalyticsDailyPoint,
@@ -407,7 +408,7 @@ export async function getNewArrivals(
 ): Promise<ProductWithCategory[]> {
   await ready();
   const docs = await ProductModel.find({ status: "active" })
-    .sort({ created_at: -1, _id: -1 })
+    .sort({ position: 1, created_at: -1, _id: -1 })
     .limit(limit)
     .lean();
   return decorateProducts(docs);
@@ -523,7 +524,7 @@ async function orderItemCounts(ids: any[]): Promise<Map<string, number>> {
 }
 
 export async function listOrders(
-  query: { status?: string; q?: string; page?: number } = {},
+  query: { status?: string; q?: string; page?: number; preorder?: boolean } = {},
 ): Promise<{
   rows: (Order & { item_count: number })[];
   total: number;
@@ -535,6 +536,9 @@ export async function listOrders(
   const filter: Record<string, any> = {};
   if (query.status && query.status !== "all") {
     filter.status = query.status;
+  }
+  if (query.preorder) {
+    filter.has_preorder = true;
   }
   if (query.q) {
     filter.$or = [
@@ -576,6 +580,11 @@ export async function getOrderCounts(): Promise<Record<string, number>> {
     map[String(row._id)] = Number(row.n) || 0;
   }
   return map;
+}
+
+export async function getPreorderOrderCount(): Promise<number> {
+  await ready();
+  return OrderModel.countDocuments({ has_preorder: true });
 }
 
 /* --------------------------------- stock -------------------------------- */
@@ -1064,6 +1073,7 @@ export async function getDashboard() {
     visitorsToday,
     pendingReviews,
     monthRevenueRows,
+    preorderOrders,
   ] = await Promise.all([
     ProductModel.countDocuments(),
     CategoryModel.countDocuments(),
@@ -1106,6 +1116,7 @@ export async function getDashboard() {
       },
       { $group: { _id: null, n: { $sum: "$total" } } },
     ]),
+    OrderModel.countDocuments({ has_preorder: true }),
   ]);
 
   const revenue = Number((revenueRows as any[])[0]?.n) || 0;
@@ -1131,6 +1142,7 @@ export async function getDashboard() {
     visitorsToday,
     pendingReviews,
     revenueThisMonth,
+    preorderOrders,
   };
 }
 
@@ -1146,21 +1158,50 @@ const ORDER_DAY_EXPR = {
   },
 };
 
-function dayFilter(range: DayRange): Record<string, string> | null {
-  if (!range.from && !range.to) return null;
+/**
+ * Inclusive day bounds for the requested period, optionally starting no
+ * earlier than the active revenue baseline. A null baseline means history
+ * mode (or no reset), so only the period bounds apply.
+ */
+function dayFilter(
+  range: DayRange,
+  baseline: string | null = null,
+): Record<string, string> | null {
+  const cutoff = baselineDayKey(baseline);
+  let from = range.from;
+  if (cutoff && (!from || cutoff > from)) from = cutoff;
+
+  if (!from && !range.to) return null;
   const filter: Record<string, string> = {};
-  if (range.from) filter.$gte = range.from;
+  if (from) filter.$gte = from;
   if (range.to) filter.$lte = range.to;
   return filter;
 }
 
-export async function getAccountsSummary(range: DayRange) {
+/**
+ * Orders store `created_at` as ISO strings, so the exact reset instant is a
+ * direct bound. Without this, orders created earlier on the reset day would
+ * still count in the "starts from zero" delivered-order totals.
+ */
+function baselineOrderMatch(
+  baseline: string | null,
+): Record<string, any> | null {
+  const parsed = parseRevenueResetAt(baseline);
+  return parsed ? { created_at: { $gte: parsed } } : null;
+}
+
+export async function getAccountsSummary(
+  range: DayRange,
+  baseline: string | null = null,
+) {
   await ready();
 
-  const match = dayFilter(range);
+  const match = dayFilter(range, baseline);
+  const exactBaseline = baselineOrderMatch(baseline);
   const rows = await OrderModel.aggregate([
     { $addFields: { day: ORDER_DAY_EXPR } },
     ...(match ? [{ $match: { day: match } }] : []),
+    ...(exactBaseline ? [{ $match: exactBaseline }] : []),
     {
       $facet: {
         totals: [
@@ -1196,13 +1237,19 @@ export async function getAccountsSummary(range: DayRange) {
   };
 }
 
-export async function listAccountOrders(range: DayRange, limit = 200): Promise<Order[]> {
+export async function listAccountOrders(
+  range: DayRange,
+  limit = 200,
+  baseline: string | null = null,
+): Promise<Order[]> {
   await ready();
 
-  const match = dayFilter(range);
+  const match = dayFilter(range, baseline);
+  const exactBaseline = baselineOrderMatch(baseline);
   const docs = await OrderModel.aggregate([
     { $addFields: { day: ORDER_DAY_EXPR } },
     ...(match ? [{ $match: { day: match } }] : []),
+    ...(exactBaseline ? [{ $match: exactBaseline }] : []),
     { $sort: { created_at: -1 } },
     { $limit: limit },
   ]);
@@ -1210,15 +1257,27 @@ export async function listAccountOrders(range: DayRange, limit = 200): Promise<O
   return (docs as any[]).map((doc) => orderDTO(doc) as Order);
 }
 
-export async function listLedgerEntries(range: DayRange): Promise<LedgerEntry[]> {
+export async function listLedgerEntries(
+  range: DayRange,
+  baseline: string | null = null,
+): Promise<LedgerEntry[]> {
   await ready();
 
+  const cutoff = baselineDayKey(baseline);
+  let from = range.from;
+  if (cutoff && (!from || cutoff > from)) from = cutoff;
+
   const filter: Record<string, any> = {};
-  if (range.from || range.to) {
+  if (from || range.to) {
     filter.entry_date = {};
-    if (range.from) filter.entry_date.$gte = range.from;
+    if (from) filter.entry_date.$gte = from;
     if (range.to) filter.entry_date.$lte = range.to;
   }
+
+  // Same-day entries recorded before the reset must not leak into the new
+  // baseline; `created_at` is the moment the owner recorded the money.
+  const exactBaseline = parseRevenueResetAt(baseline);
+  if (exactBaseline) filter.created_at = { $gte: exactBaseline };
 
   const docs = await LedgerEntryModel.find(filter)
     .sort({ entry_date: -1, created_at: -1 })

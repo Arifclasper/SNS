@@ -1,19 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { cloudinaryImage, cloudinarySrcSet } from "@/lib/images";
 import { resolveWatermarkMedia } from "@/lib/watermark";
 
 /**
  * Decorative homepage watermark. The ambient float/zoom is pure CSS so it
  * never competes for the main thread while the page loads.
  *
- * Giphy GIFs are upgraded to their MP4 version, but the video is only mounted
- * after the visitor actually interacts with the page (and never when they
- * prefer reduced motion). Until then the lightweight static preview stands in.
- * This keeps the large MP4 out of the initial load and out of LCP.
+ * Pictures render immediately (and may be the LCP), while Giphy GIFs are
+ * upgraded to their MP4 version only after the visitor actually interacts with
+ * the page. Until then the lightweight static preview stands in, which keeps
+ * the large MP4 out of the initial load. Reduced-motion visitors keep the
+ * picture as the video is never mounted for them.
  */
-export function HeroWatermark({ image }: { image: string }) {
-  const [revealed, setRevealed] = useState(false);
+export function HeroWatermark({
+  image,
+  opacity,
+}: {
+  image: string;
+  /** 0–100, matching the admin slider. */
+  opacity: number;
+}) {
   const [allowVideo, setAllowVideo] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
 
@@ -22,51 +30,60 @@ export function HeroWatermark({ image }: { image: string }) {
   const fallbackSrc = isVideo ? media.fallback : media.src;
   const soften =
     isVideo || (media.kind === "image" && /\.gif(\?|$)/i.test(media.src));
-  const showVideo = isVideo && revealed && allowVideo && !videoFailed;
+  const showVideo = isVideo && allowVideo && !videoFailed;
 
   useEffect(() => {
-    setRevealed(false);
     setAllowVideo(false);
     setVideoFailed(false);
 
     let cancelled = false;
     const events = ["scroll", "pointerdown", "touchstart", "keydown"] as const;
 
-    const reveal = () => {
+    const enableVideo = () => {
       if (cancelled) return;
       cancelled = true;
-      setRevealed(true);
       const reduceMotion =
         typeof window.matchMedia === "function" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       setAllowVideo(!reduceMotion);
       for (const event of events) {
-        window.removeEventListener(event, reveal);
+        window.removeEventListener(event, enableVideo);
       }
     };
 
     for (const event of events) {
-      window.addEventListener(event, reveal, { passive: true });
+      window.addEventListener(event, enableVideo, { passive: true });
     }
 
     return () => {
       cancelled = true;
       for (const event of events) {
-        window.removeEventListener(event, reveal);
+        window.removeEventListener(event, enableVideo);
       }
     };
   }, [image]);
 
-  if (!revealed) {
-    return <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" />;
-  }
+  const opacityPercent = Number.isFinite(opacity)
+    ? Math.min(100, Math.max(0, Math.round(opacity)))
+    : 38;
+
+  // Nothing to download or paint when the owner sets the watermark to 0%.
+  if (opacityPercent <= 0) return null;
+
+  const imageSrc = fallbackSrc ? cloudinaryImage(fallbackSrc, 960) : "";
+  const imageSrcSet = fallbackSrc
+    ? cloudinarySrcSet(fallbackSrc, [480, 640, 960, 1280, 1600])
+    : undefined;
 
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
     >
-      <div className="hero-watermark-layer absolute inset-x-0 -inset-y-[5%] opacity-[0.38]">
+      <div
+        className="hero-watermark-layer absolute inset-x-0 -inset-y-[5%]"
+        style={{ opacity: opacityPercent / 100 }}
+      >
         {showVideo ? (
           <video
             src={media.src}
@@ -75,20 +92,22 @@ export function HeroWatermark({ image }: { image: string }) {
             loop
             playsInline
             preload="metadata"
-            poster={fallbackSrc}
+            poster={imageSrc}
             onError={() => setVideoFailed(true)}
             style={soften ? { filter: "blur(0.6px)" } : undefined}
             className="h-full w-full object-cover"
           />
-        ) : fallbackSrc ? (
+        ) : imageSrc ? (
           <img
-            src={fallbackSrc}
+            src={imageSrc}
+            srcSet={imageSrcSet}
+            sizes="100vw"
             alt=""
             loading="eager"
             decoding="async"
-            fetchPriority={isVideo ? "low" : undefined}
+            fetchPriority={isVideo ? "low" : "high"}
             style={soften ? { filter: "blur(0.6px)" } : undefined}
-            className="h-full w-full object-cover mix-blend-multiply"
+            className="hero-watermark-image h-full w-full object-cover mix-blend-multiply"
           />
         ) : null}
       </div>

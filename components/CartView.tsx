@@ -4,10 +4,12 @@ import Link from "next/link";
 import { BookingReminder } from "./BookingReminder";
 import { CartSuggestions } from "./CartSuggestions";
 import { useCart } from "./CartProvider";
+import { FreeDeliveryBadge } from "./FreeDeliveryBadge";
 import { QuantityStepper } from "./QuantityStepper";
 import { ProductArt } from "./ProductArt";
 import { cartLineKey, money } from "@/lib/utils";
 import { shippingForZone, type DeliveryFees } from "@/lib/delivery";
+import { deliveryOfferApplies, type DeliveryOffer } from "@/lib/delivery-offer";
 import type { StoreContact } from "@/lib/settings";
 import type { CartSuggestion } from "@/lib/types";
 
@@ -38,11 +40,13 @@ export function CartView({
   contact,
   suggestions,
   suggestionLimit,
+  deliveryOffer,
 }: {
   fees: DeliveryFees;
   contact: StoreContact;
   suggestions: CartSuggestion[];
   suggestionLimit: number;
+  deliveryOffer: DeliveryOffer;
 }) {
   const { lines, ready, setQty, remove, subtotal } = useCart();
 
@@ -75,7 +79,8 @@ export function CartView({
     );
   }
 
-  const shipping = shippingForZone(fees, "dhaka", subtotal);
+  const offerFree = deliveryOfferApplies(deliveryOffer, lines);
+  const shipping = shippingForZone(fees, "dhaka", subtotal, offerFree);
   const total = subtotal + shipping;
 
   return (
@@ -108,10 +113,17 @@ export function CartView({
                   >
                     {line.name}
                   </Link>
-                  <p className="mt-0.5 text-[12px] text-muted">
-                    {line.sku}
-                    {line.color ? ` · ${line.color}` : ""}
-                    {line.size ? ` · Size ${line.size}` : ""} · {money(line.price)} each
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-muted">
+                    <span>
+                      {line.sku}
+                      {line.color ? ` · ${line.color}` : ""}
+                      {line.size ? ` · Size ${line.size}` : ""} · {money(line.price)} each
+                    </span>
+                    {line.preorder && (
+                      <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-semibold text-warning">
+                        Pre-order
+                      </span>
+                    )}
                   </p>
                 </div>
 
@@ -140,6 +152,23 @@ export function CartView({
             </div>
             );
           })}
+          <div className="mt-5 lg:hidden">
+            <div className="flex items-baseline justify-between">
+              <span className="text-[13px] font-medium">
+                {shipping === 0 ? "Total" : "Estimated total"}
+              </span>
+              <span className="font-display text-2xl font-semibold tabular-nums text-ink">
+                {money(total)}
+              </span>
+            </div>
+            <Link
+              href="/checkout"
+              className="btn btn-primary btn-lg mt-3 w-full"
+            >
+              Continue to checkout
+            </Link>
+          </div>
+
           <CartSuggestions
             suggestions={suggestions}
             limit={suggestionLimit}
@@ -160,7 +189,15 @@ export function CartView({
               <div className="flex justify-between gap-4">
                 <dt className="text-muted">Delivery</dt>
                 <dd className="text-right font-medium tabular-nums">
-                  {shipping === 0 ? "Free" : `From ${money(fees.dhaka)}`}
+                  {shipping === 0 ? (
+                    offerFree ? (
+                      <FreeDeliveryBadge />
+                    ) : (
+                      "Free"
+                    )
+                  ) : (
+                    `From ${money(fees.dhaka)}`
+                  )}
                   {shipping > 0 && (
                     <span className="mt-0.5 block text-[11px] font-normal text-muted">
                       {money(fees.dhaka)} inside Dhaka · {money(fees.outside)} outside
@@ -170,7 +207,7 @@ export function CartView({
               </div>
             </dl>
 
-            {fees.freeEnabled && shipping > 0 && (
+            {fees.freeEnabled && shipping > 0 && !offerFree && (
               <p className="mt-3 rounded-[6px] bg-raised px-3 py-2 text-[12px] text-muted">
                 Add {money(fees.freeThreshold - subtotal)} more for free delivery.
               </p>
@@ -195,13 +232,18 @@ export function CartView({
               <BookingReminder compact contact={contact} />
             </div>
 
-            <Link href="/checkout" className="btn btn-primary btn-lg mt-4 w-full">
+            <Link
+              href="/checkout"
+              className="btn btn-primary btn-lg mt-4 hidden w-full lg:inline-flex"
+            >
               Continue to checkout
             </Link>
 
-            <p className="mt-3 text-center text-[11px] text-muted">
-              Cash on delivery · bKash booking money before dispatch
-            </p>
+            {contact.bookingWarning.cartFootnote && (
+              <p className="mt-3 text-center text-[11px] text-muted">
+                {contact.bookingWarning.cartFootnote}
+              </p>
+            )}
           </div>
         </aside>
       </div>

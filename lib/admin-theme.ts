@@ -4,6 +4,18 @@
  * The custom GIF option paints only the sidebar and header.
  */
 
+import {
+  EMPTY_THEME_CUSTOM,
+  hexWithAlpha,
+  mixHex,
+  resolveThemeTokens,
+  themeCustomFromJson,
+  themeFontStack,
+  themeRadii,
+  type ThemeCustom,
+  type ThemeTokenBase,
+} from "@/lib/storefront-theme";
+
 export type AdminThemeSidebarMode = "light" | "dark";
 
 export type AdminTheme = {
@@ -240,9 +252,39 @@ export function parseAdminThemeGif(
   };
 }
 
+export function parseAdminThemeCustom(
+  settings: Record<string, string | undefined>,
+): ThemeCustom {
+  return themeCustomFromJson(settings.admin_theme_custom);
+}
+
+/** Light content-area base used for the live preview and custom merging. */
+export function adminPreviewTokens(theme: AdminTheme): ThemeTokenBase {
+  return {
+    brand: theme.brand,
+    brandHover: theme.brandHover,
+    brandSoft: theme.brandSoft,
+    brandInk: theme.brandInk,
+    accent: theme.accent,
+    accentHover: theme.accentHover,
+    accentSoft: theme.accentSoft,
+    accentInk: theme.accentInk,
+    onBrand: theme.onBrand,
+    ink: "#2b1622",
+    inkSoft: "#5c3a4a",
+    muted: "#7b5b6b",
+    surface: "#fffdfd",
+    raised: "#fff6fa",
+    sunken: "#fbebf3",
+    line: "#f3dce7",
+    lineStrong: "#e7c3d5",
+  };
+}
+
 export function adminThemeLook(
   themeId: string | null | undefined,
   gif: AdminThemeGif | null,
+  custom: ThemeCustom = EMPTY_THEME_CUSTOM,
 ): AdminThemeLook {
   const wantsGif = themeId === CUSTOM_GIF_THEME_ID;
   const activeGif = wantsGif ? gif : null;
@@ -252,12 +294,13 @@ export function adminThemeLook(
     ? activeGif!.mode === "dark"
     : theme.sidebarMode === "dark";
   const topbarInvert = isCustomGif && activeGif!.mode === "dark";
+  const tokens = resolveThemeTokens(adminPreviewTokens(theme), custom);
   const sidebarBrand = sidebarInvert
-    ? `color-mix(in srgb, ${theme.brand} 55%, white)`
-    : theme.brand;
+    ? `color-mix(in srgb, ${tokens.brand} 55%, white)`
+    : tokens.brand;
   const sidebarBrandHover = sidebarInvert
-    ? `color-mix(in srgb, ${theme.brandHover} 50%, white)`
-    : theme.brandHover;
+    ? `color-mix(in srgb, ${tokens.brandHover} 50%, white)`
+    : tokens.brandHover;
   const overlay = activeGif
     ? activeGif.mode === "dark"
       ? `rgba(8, 6, 10, ${activeGif.overlay / 100})`
@@ -266,29 +309,81 @@ export function adminThemeLook(
   const gifLayer = activeGif
     ? `url("${activeGif.url.replace(/"/g, "%22")}")`
     : "none";
+  const hasSurface = Boolean(custom.surface);
+  const headingStack = themeFontStack(custom.headingFont);
+  const bodyStack = themeFontStack(custom.bodyFont);
+  const radii = themeRadii(custom.corners);
+
+  const pageBackground = hasSurface
+    ? [
+        `radial-gradient(60rem 34rem at 88% -10%, ${hexWithAlpha(tokens.brand, 0.14)}, transparent 60%)`,
+        `radial-gradient(42rem 26rem at 4% 4%, ${hexWithAlpha(tokens.accent, 0.1)}, transparent 62%)`,
+        `linear-gradient(160deg, ${tokens.surface} 0%, ${mixHex(tokens.surface, tokens.brand, tokens.dark ? 0.08 : 0.045)} 100%)`,
+      ].join(", ")
+    : theme.pageBackground;
+  const cardBackground = hasSurface
+    ? `linear-gradient(155deg, ${tokens.surface} 0%, ${mixHex(tokens.surface, tokens.brand, tokens.dark ? 0.08 : 0.03)} 100%)`
+    : "linear-gradient(155deg, #fffdfd 0%, #fff8fb 100%)";
+  const tableHeadBackground = hasSurface
+    ? `linear-gradient(90deg, ${tokens.raised}, ${tokens.brandSoft})`
+    : "linear-gradient(90deg, #fff6fa, #fde7f0)";
+  const rowStripe = hasSurface ? tokens.raised : "#fffbfd";
+  const inputBackground = hasSurface ? tokens.surface : "#fffdfd";
+
+  const style: Record<string, string> = {
+    "--color-brand": tokens.brand,
+    "--color-brand-hover": tokens.brandHover,
+    "--color-brand-soft": tokens.brandSoft,
+    "--color-brand-ink": tokens.brandInk,
+    "--color-on-brand": tokens.onBrand,
+    "--color-accent": tokens.accent,
+    "--color-accent-hover": tokens.accentHover,
+    "--color-accent-soft": tokens.accentSoft,
+    "--color-accent-ink": tokens.accentInk,
+    "--admin-sidebar-brand": sidebarBrand,
+    "--admin-sidebar-brand-hover": sidebarBrandHover,
+    "--admin-page-bg": pageBackground,
+    "--admin-sidebar-bg": theme.sidebarBackground,
+    "--admin-topbar-bg": theme.topbarBackground,
+    "--admin-card-bg": cardBackground,
+    "--admin-table-head-bg": tableHeadBackground,
+    "--admin-row-stripe": rowStripe,
+    "--admin-input-bg": inputBackground,
+    "--admin-header-gif": gifLayer,
+    "--admin-gif-overlay": overlay,
+  };
+
+  if (custom.ink) {
+    style["--color-ink"] = tokens.ink;
+    style["--color-ink-soft"] = tokens.inkSoft;
+  }
+  if (custom.muted) style["--color-muted"] = tokens.muted;
+  if (hasSurface) {
+    style["--color-surface"] = tokens.surface;
+    style["--color-raised"] = tokens.raised;
+    style["--color-sunken"] = tokens.sunken;
+    style["--color-line"] = tokens.line;
+    style["--color-line-strong"] = tokens.lineStrong;
+  }
+  if (headingStack) {
+    style["--font-display"] = headingStack;
+    style["--font-brand-serif"] = headingStack;
+  }
+  if (bodyStack) {
+    style["--font-sans"] = bodyStack;
+    style.fontFamily = "var(--font-sans)";
+  }
+  if (custom.corners !== "theme") {
+    style["--radius-sm"] = radii.sm;
+    style["--radius-md"] = radii.md;
+    style["--radius-lg"] = radii.lg;
+  }
 
   return {
     theme,
     isCustomGif,
     sidebarInvert,
     topbarInvert,
-    style: {
-      "--color-brand": theme.brand,
-      "--color-brand-hover": theme.brandHover,
-      "--color-brand-soft": theme.brandSoft,
-      "--color-brand-ink": theme.brandInk,
-      "--color-on-brand": theme.onBrand,
-      "--color-accent": theme.accent,
-      "--color-accent-hover": theme.accentHover,
-      "--color-accent-soft": theme.accentSoft,
-      "--color-accent-ink": theme.accentInk,
-      "--admin-sidebar-brand": sidebarBrand,
-      "--admin-sidebar-brand-hover": sidebarBrandHover,
-      "--admin-page-bg": theme.pageBackground,
-      "--admin-sidebar-bg": theme.sidebarBackground,
-      "--admin-topbar-bg": theme.topbarBackground,
-      "--admin-header-gif": gifLayer,
-      "--admin-gif-overlay": overlay,
-    },
+    style,
   };
 }

@@ -7,8 +7,24 @@ import { DeleteLedgerButton } from "@/components/admin/DeleteLedgerButton";
 import { DeleteOrderButton } from "@/components/admin/DeleteOrderButton";
 import { DeleteReceiptButton } from "@/components/admin/DeleteReceiptButton";
 import { WhatsAppButton } from "@/components/admin/WhatsAppButton";
+import { PaymentQuickActions } from "@/components/admin/PaymentQuickActions";
 import { ProductArt } from "@/components/ProductArt";
 import { getDashboard, getSettings, getVisitorChart } from "@/lib/queries";
+import { dashboardPaymentsThisMonth, recentPaymentEvents } from "@/lib/payment-queries";
+import type { PaymentEventRow } from "@/lib/payment-queries";
+import {
+  isAtOrAfterBaseline,
+  isDayOnOrAfterBaseline,
+  revenueBaselineFromSettings,
+} from "@/lib/revenue-reset";
+import {
+  dueAmountOf,
+  paidAmountOf,
+  paymentEventLabel,
+  paymentStateLabel,
+  paymentStateOf,
+  paymentStateTone,
+} from "@/lib/payments";
 import { unreadMessageCount } from "@/lib/messages";
 import { formatDayKey, ledgerCategoryLabel } from "@/lib/accounts";
 import type { LedgerEntry, ManualReceipt, Order } from "@/lib/types";
@@ -22,13 +38,14 @@ import {
 import { STORE_DATE_LOCALE } from "@/lib/config";
 
 const ACTIVITY_GRID =
-  "grid grid-cols-[minmax(0,1.4fr)_2.5rem_minmax(0,1fr)_8rem] items-center gap-2";
+  "grid grid-cols-[minmax(0,1.4fr)_2.5rem_minmax(0,1fr)_13rem] items-center gap-2";
 
 type DashboardActivity =
   | { kind: "order"; at: string; order: Order & { item_count: number } }
   | { kind: "receipt"; at: string; receipt: ManualReceipt }
   | { kind: "income"; at: string; entry: LedgerEntry }
-  | { kind: "expense"; at: string; entry: LedgerEntry };
+  | { kind: "expense"; at: string; entry: LedgerEntry }
+  | { kind: "payment"; at: string; payment: PaymentEventRow };
 
 export default async function AdminDashboard({
   searchParams,
@@ -38,14 +55,19 @@ export default async function AdminDashboard({
     error?: string;
     chart?: string;
     chartValue?: string;
+    payment?: string;
   }>;
 }) {
   const sp = await searchParams;
-  const [data, settings, chart, unreadMessages] = await Promise.all([
+  const settings = await getSettings();
+  const revenueBaseline = revenueBaselineFromSettings(settings);
+
+  const [data, chart, unreadMessages, monthPayments, recentPayments] = await Promise.all([
     getDashboard(),
-    getSettings(),
     getVisitorChart(sp.chart, sp.chartValue),
     unreadMessageCount().catch(() => 0),
+    dashboardPaymentsThisMonth(revenueBaseline),
+    recentPaymentEvents(8, revenueBaseline),
   ]);
 
   const adminName = settings.admin_name?.trim() || "Owner";
@@ -59,20 +81,45 @@ export default async function AdminDashboard({
       at: order.created_at,
       order,
     })),
-    ...data.recentReceipts.map((receipt) => ({
-      kind: "receipt" as const,
-      at: receipt.created_at,
-      receipt,
-    })),
-    ...data.recentIncome.map((entry) => ({
-      kind: "income" as const,
-      at: entry.created_at,
-      entry,
-    })),
-    ...data.recentExpenses.map((entry) => ({
-      kind: "expense" as const,
-      at: entry.created_at,
-      entry,
+    // Financial activity respects the revenue baseline; the order feed above
+    // stays operational so no unshipped order disappears.
+    ...data.recentReceipts
+      .filter(
+        (receipt) =>
+          isDayOnOrAfterBaseline(receipt.entry_date, revenueBaseline) &&
+          isAtOrAfterBaseline(receipt.created_at, revenueBaseline),
+      )
+      .map((receipt) => ({
+        kind: "receipt" as const,
+        at: receipt.created_at,
+        receipt,
+      })),
+    ...data.recentIncome
+      .filter(
+        (entry) =>
+          isDayOnOrAfterBaseline(entry.entry_date, revenueBaseline) &&
+          isAtOrAfterBaseline(entry.created_at, revenueBaseline),
+      )
+      .map((entry) => ({
+        kind: "income" as const,
+        at: entry.created_at,
+        entry,
+      })),
+    ...data.recentExpenses
+      .filter(
+        (entry) =>
+          isDayOnOrAfterBaseline(entry.entry_date, revenueBaseline) &&
+          isAtOrAfterBaseline(entry.created_at, revenueBaseline),
+      )
+      .map((entry) => ({
+        kind: "expense" as const,
+        at: entry.created_at,
+        entry,
+      })),
+    ...recentPayments.map((payment) => ({
+      kind: "payment" as const,
+      at: payment.at,
+      payment,
     })),
   ]
     .sort((a, b) => b.at.localeCompare(a.at))
@@ -108,6 +155,13 @@ export default async function AdminDashboard({
       tone: data.newOrders > 0 ? "text-brand" : "text-ink",
     },
     {
+      label: "Pre-orders",
+      value: String(data.preorderOrders),
+      hint: "waiting for stock",
+      href: "/admin/orders?preorder=1",
+      tone: data.preorderOrders > 0 ? "text-brand" : "text-ink",
+    },
+    {
       label: "Manual orders",
       value: String(data.manualOrders),
       hint: "offline / manual receipts",
@@ -129,11 +183,11 @@ export default async function AdminDashboard({
       tone: data.pendingReviews > 0 ? "text-warning" : "text-ink",
     },
     {
-      label: "Revenue this month",
-      value: money(data.revenueThisMonth),
-      hint: "website orders",
-      href: "/admin/orders",
-      tone: "text-ink",
+      label: "Payments received",
+      value: money(monthPayments.total),
+      hint: revenueBaseline ? "confirmed payments · after reset" : "confirmed payments",
+      href: "/admin/accounts",
+      tone: "text-success",
     },
   ];
 
@@ -241,6 +295,19 @@ export default async function AdminDashboard({
           That receipt could not be deleted. Please try again.
         </div>
       )}
+      {sp.payment && (
+        <div className="mb-5 rounded-[6px] border border-success/25 bg-success-soft px-4 py-3 text-[13px] text-success">
+          {sp.payment === "booking"
+            ? "Payment updated: booking confirmed."
+            : sp.payment === "full"
+              ? "Payment updated: full money received."
+              : sp.payment === "unpaid"
+                ? "Payment updated: order marked unpaid."
+                : sp.payment === "claimed"
+                  ? "Payment updated: claimed money confirmed."
+                  : "Payment updated."}
+        </div>
+      )}
 
       <section className="card mb-5 flex flex-wrap items-center gap-4 p-5">
         <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-ink font-display text-[20px] font-semibold text-white ring-2 ring-brand-soft">
@@ -330,7 +397,7 @@ export default async function AdminDashboard({
         <section className="card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line px-5 py-3.5">
             <h2 className="text-[13px] font-semibold text-ink">
-              Recent orders, receipts, sales and expenses
+              Recent orders, payments, receipts, sales and expenses
             </h2>
             <div className="flex items-center gap-3">
               <Link href="/admin/orders" className="text-[12px] text-muted hover:text-ink">
@@ -351,7 +418,7 @@ export default async function AdminDashboard({
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <div className="min-w-[460px] px-3 py-3">
+              <div className="min-w-[560px] px-3 py-3">
                 <div
                   className={`${ACTIVITY_GRID} px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted`}
                 >
@@ -365,6 +432,16 @@ export default async function AdminDashboard({
                   {activities.map((activity) => {
                     if (activity.kind === "order") {
                       const order = activity.order;
+                      const state = paymentStateOf(order);
+                      const paid = paidAmountOf(order);
+                      const due = dueAmountOf(order);
+                      const tone = paymentStateTone(order);
+                      const paymentBadgeClass =
+                        tone === "success"
+                          ? "bg-success-soft text-success"
+                          : tone === "warning"
+                            ? "bg-warning-soft text-warning"
+                            : "bg-raised text-muted";
                       return (
                         <li
                           key={`order-${order.id}`}
@@ -383,6 +460,9 @@ export default async function AdminDashboard({
                               <p className="truncate text-[12px] font-medium text-sky-950">
                                 {order.customer_name}
                               </p>
+                              <span className={`pill shrink-0 ${paymentBadgeClass}`}>
+                                {paymentStateLabel(order)}
+                              </span>
                               {order.status === "new" && !order.admin_seen_at && (
                                 <span
                                   className="relative flex h-2 w-2 shrink-0"
@@ -397,6 +477,16 @@ export default async function AdminDashboard({
                             <p className="mt-0.5 truncate text-[10px] text-sky-800">
                               {order.code} · {formatDate(order.created_at)}
                             </p>
+                            {state === "booking_paid" && (
+                              <p className="mt-0.5 truncate text-[10px] font-medium text-success">
+                                Booking confirmed · {money(paid)} paid · {money(due)} due
+                              </p>
+                            )}
+                            {state === "full_paid" && (
+                              <p className="mt-0.5 truncate text-[10px] font-medium text-success">
+                                Full money received · {money(paid)}
+                              </p>
+                            )}
                           </div>
                           <span className="pointer-events-none text-center text-[12px] font-semibold tabular-nums text-sky-900">
                             {order.item_count > 0 ? order.item_count : "—"}
@@ -416,6 +506,7 @@ export default async function AdminDashboard({
                               </span>
                             </div>
                             <div className="pointer-events-auto flex shrink-0 items-center gap-0.5">
+                              <PaymentQuickActions order={order} returnTo="/admin" />
                               <WhatsAppButton order={order} compact />
                               <DeleteOrderButton
                                 id={order.id}
@@ -500,6 +591,49 @@ export default async function AdminDashboard({
                                 compact
                               />
                             </div>
+                          </div>
+                        </li>
+                      );
+                    }
+
+                    if (activity.kind === "payment") {
+                      const payment = activity.payment;
+                      return (
+                        <li
+                          key={`payment-${payment.orderId}-${payment.kind}-${payment.at}`}
+                          className={`${ACTIVITY_GRID} relative rounded-lg border border-green-300 bg-green-100 px-2.5 py-2 transition-colors hover:bg-green-200`}
+                        >
+                          <Link
+                            href={`/admin/orders/${payment.orderId}`}
+                            aria-label={`Open order ${payment.code} for ${payment.customerName}`}
+                            className="absolute inset-0 z-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600"
+                          />
+                          <div className="pointer-events-none min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="pill shrink-0 bg-green-700 text-white">
+                                Payment
+                              </span>
+                              <p className="truncate text-[12px] font-medium text-green-950">
+                                {payment.kind === "full"
+                                  ? "Full payment"
+                                  : paymentEventLabel(payment.kind)}{" "}
+                                · {payment.code}
+                              </p>
+                            </div>
+                            <p className="mt-0.5 truncate text-[10px] text-green-800">
+                              {formatDate(payment.at)}
+                            </p>
+                          </div>
+                          <span className="pointer-events-none text-center text-[12px] font-semibold tabular-nums text-green-900">
+                            —
+                          </span>
+                          <span className="pointer-events-none truncate text-[11px] text-green-800">
+                            {payment.customerName}
+                          </span>
+                          <div className="pointer-events-none flex items-center justify-end">
+                            <p className="whitespace-nowrap text-right text-[14px] font-bold tabular-nums text-green-900">
+                              +{money(payment.amount)}
+                            </p>
                           </div>
                         </li>
                       );

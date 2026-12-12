@@ -20,6 +20,8 @@ import { parseSizes } from "./utils";
 import type { Product as ProductRow, ProductColor as ProductColorRow } from "./types";
 import { MAX_QTY_PER_LINE } from "./config";
 import { deliveryFees, shippingForZone, type DeliveryZone } from "./delivery";
+import { deliveryOfferApplies, parseDeliveryOffer } from "./delivery-offer";
+import { preorderEnabled } from "./promotions";
 
 export type NewOrderInput = {
   customer_name: string;
@@ -158,6 +160,16 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
   // Resolve the exact variant (or legacy product/colour) for every line before
   // opening the transaction. Variant products are checked per size × colour
   // pair; legacy products keep the previous product/colour totals and wording.
+  // Sold-out products become pre-orders while the global switch is on: their
+  // size/colour rows must still exist, but stock is neither checked nor taken.
+  const settings = await getSettings();
+  const allowPreorder = preorderEnabled(settings);
+  const preorderByLine = new Map<OrderLine, boolean>();
+  for (const line of lines) {
+    const product = products.get(line.productId)!;
+    preorderByLine.set(line, allowPreorder && Number(product.stock) <= 0);
+  }
+
   const modeByLine = new Map<OrderLine, "variant" | "legacy">();
   const legacyProductNeeded = new Map<string, number>();
   const legacyColorNeeded = new Map<
@@ -167,6 +179,7 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
 
   for (const line of lines) {
     const product = products.get(line.productId)!;
+    const isPreorder = preorderByLine.get(line) === true;
     const stock = await readStock({
       productId: line.productId,
       colorId: line.colorId,
@@ -185,7 +198,7 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
             : `That size is not available for “${product.name}”.`,
         };
       }
-      if (stock.before < line.qty) {
+      if (!isPreorder && stock.before < line.qty) {
         return {
           ok: false,
           error:
@@ -198,6 +211,8 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
     }
 
     modeByLine.set(line, "legacy");
+    if (isPreorder) continue;
+
     legacyProductNeeded.set(
       line.productId,
       (legacyProductNeeded.get(line.productId) ?? 0) + line.qty,
@@ -237,7 +252,7 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
     }
   }
 
-  const settings = await getSettings();
+  const hasPreorder = [...preorderByLine.values()].some(Boolean);
   const fees = deliveryFees(settings);
   const zone: DeliveryZone = input.delivery_zone === "outside" ? "outside" : "dhaka";
 
@@ -245,7 +260,21 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
   for (const line of lines) {
     subtotal += products.get(line.productId)!.price * line.qty;
   }
-  const shipping = shippingForZone(fees, zone, subtotal);
+
+  // The owner's product-based offer is a separate rule from the spend
+  // threshold. Record which one made delivery free so the order/receipt can
+  // explain it.
+  const offer = parseDeliveryOffer(settings);
+  const offerFree = deliveryOfferApplies(
+    offer,
+    lines.map((line) => ({ productId: line.productId })),
+  );
+  const shipping = shippingForZone(fees, zone, subtotal, offerFree);
+  const freeDeliveryReason: "offer" | "threshold" | null = offerFree
+    ? "offer"
+    : shippingForZone(fees, zone, subtotal) === 0
+      ? "threshold"
+      : null;
   const total = subtotal + shipping;
 
   const now = new Date();
@@ -283,6 +312,8 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
                 delivery_zone: zone,
                 note: input.note || null,
                 status: "new",
+                free_delivery_reason: freeDeliveryReason,
+                has_preorder: hasPreorder,
                 subtotal,
                 shipping,
                 total,
@@ -307,6 +338,7 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
                 color_id: toObjectId(line.colorId),
                 unit_price: product.price,
                 qty: line.qty,
+                preorder: preorderByLine.get(line) === true,
               };
             }),
             { session },
@@ -316,6 +348,8 @@ export async function createOrder(input: NewOrderInput): Promise<OrderResult> {
           //    line. applyStockDelta guards the write so two simultaneous
           //    checkouts cannot oversell; a failed guard means the cart moved.
           for (const line of lines) {
+            if (preorderByLine.get(line) === true) continue;
+
             const product = products.get(line.productId)!;
             const variantMode = modeByLine.get(line) === "variant";
             try {
@@ -422,7 +456,7 @@ export async function setOrderStatus(
       await withTransaction(async (session) => {
         const items = await OrderItem.find({ order_id: id }).lean();
         for (const item of items) {
-          if (!item.product_id) continue;
+          if (!item.product_id || item.preorder) continue;
 
           // Put the quantity back on the exact variant that was sold. Legacy
           // orders (products without variants) are handled by the legacy branch
@@ -508,7 +542,7 @@ export async function deleteOrder(
           .lean();
 
         for (const item of items) {
-          if (!item.product_id) continue;
+          if (!item.product_id || item.preorder) continue;
 
           // Put the quantity back on the exact variant that was sold. Legacy
           // orders (products without variants) are handled by the legacy branch
@@ -688,13 +722,25 @@ export async function updateOrder(
   // Settings are read once, outside the transaction; the shipping fee is
   // recomputed from the new subtotal.
   const settings = await getSettings();
+  const allowPreorder = preorderEnabled(settings);
   const fees = deliveryFees(settings);
 
   let subtotal = 0;
   for (const line of lines) {
     subtotal += products.get(line.productId)!.price * line.qty;
   }
-  const shipping = shippingForZone(fees, zone, subtotal);
+
+  const offer = parseDeliveryOffer(settings);
+  const offerFree = deliveryOfferApplies(
+    offer,
+    lines.map((line) => ({ productId: line.productId })),
+  );
+  const shipping = shippingForZone(fees, zone, subtotal, offerFree);
+  const freeDeliveryReason: "offer" | "threshold" | null = offerFree
+    ? "offer"
+    : shippingForZone(fees, zone, subtotal) === 0
+      ? "threshold"
+      : null;
   const total = subtotal + shipping;
 
   const now = new Date().toISOString();
@@ -708,7 +754,7 @@ export async function updateOrder(
         .lean();
 
       for (const item of oldItems) {
-        if (!item.product_id) continue;
+        if (!item.product_id || item.preorder) continue;
 
         await applyStockDelta(
           {
@@ -737,9 +783,27 @@ export async function updateOrder(
         );
       }
 
-      // 2. Validate the replacement lines against live stock, after the
-      //    restore. Cumulative counters stop two lines from overselling the
-      //    same target. A rejection throws so the restore is rolled back.
+      // 2. Decide which replacement lines are pre-orders from the stock that
+      //    exists after the old lines were restored. Sold-out products skip
+      //    the stock check and never consume stock.
+      const currentProducts = (await Product.find({ _id: { $in: ids } })
+        .session(session)
+        .select({ _id: 1, stock: 1 })
+        .lean()) as any[];
+      const stockById = new Map(
+        currentProducts.map((row) => [String(row._id), Number(row.stock) || 0]),
+      );
+      const preorderByLine = new Map<OrderLine, boolean>();
+      for (const line of lines) {
+        const product = products.get(line.productId)!;
+        const currentStock = stockById.get(line.productId) ?? product.stock;
+        preorderByLine.set(line, allowPreorder && currentStock <= 0);
+      }
+      const hasPreorder = [...preorderByLine.values()].some(Boolean);
+
+      // Validate the replacement lines against live stock, after the restore.
+      // Cumulative counters stop two lines from overselling the same target.
+      // A rejection throws so the restore is rolled back.
       const modeByLine = new Map<OrderLine, "variant" | "legacy">();
       const variantNeeded = new Map<string, number>();
       const legacyProductNeeded = new Map<string, number>();
@@ -770,6 +834,8 @@ export async function updateOrder(
             );
           }
 
+          if (preorderByLine.get(line) === true) continue;
+
           const key = `${line.productId}::${line.size ?? ""}::${line.colorId ?? ""}`;
           const used = variantNeeded.get(key) ?? 0;
           const left = Math.max(0, stock.before - used);
@@ -785,6 +851,8 @@ export async function updateOrder(
         }
 
         modeByLine.set(line, "legacy");
+        if (preorderByLine.get(line) === true) continue;
+
         legacyProductNeeded.set(
           line.productId,
           (legacyProductNeeded.get(line.productId) ?? 0) + line.qty,
@@ -842,13 +910,17 @@ export async function updateOrder(
             color_id: toObjectId(line.colorId),
             unit_price: product.price,
             qty: line.qty,
+            preorder: preorderByLine.get(line) === true,
           };
         }),
         { session },
       );
 
-      // 4. Take the new stock and record one sale movement per line.
+      // 4. Take the new stock and record one sale movement per line. Pre-order
+      //    lines never touch stock.
       for (const line of lines) {
+        if (preorderByLine.get(line) === true) continue;
+
         const product = products.get(line.productId)!;
         const variantMode = modeByLine.get(line) === "variant";
         try {
@@ -897,6 +969,8 @@ export async function updateOrder(
             city,
             delivery_zone: zone,
             note: note || null,
+            free_delivery_reason: freeDeliveryReason,
+            has_preorder: hasPreorder,
             subtotal,
             shipping,
             total,

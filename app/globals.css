@@ -298,6 +298,9 @@
   }
 
   .announcement-bar {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
     background-image: linear-gradient(
       90deg,
       var(--color-brand) 0%,
@@ -449,7 +452,7 @@
   }
 
   .admin-app .card {
-    background: linear-gradient(155deg, #fffdfd 0%, #fff8fb 100%);
+    background: var(--admin-card-bg, linear-gradient(155deg, #fffdfd 0%, #fff8fb 100%));
     border-color: var(--color-line);
     border-radius: 16px;
     box-shadow:
@@ -458,13 +461,13 @@
   }
 
   .admin-app .data-table thead th {
-    background: linear-gradient(90deg, #fff6fa, #fde7f0);
+    background: var(--admin-table-head-bg, linear-gradient(90deg, #fff6fa, #fde7f0));
     color: var(--color-brand-ink);
     border-bottom-color: var(--color-line-strong);
   }
 
   .admin-app .data-table tbody tr:nth-child(even) {
-    background: #fffbfd;
+    background: var(--admin-row-stripe, #fffbfd);
   }
 
   .admin-app .data-table tbody tr:hover {
@@ -472,12 +475,12 @@
   }
 
   .admin-app .input {
-    background: #fffdfd;
+    background: var(--admin-input-bg, #fffdfd);
     border-color: var(--color-line-strong);
   }
 
   .admin-app .input:focus {
-    box-shadow: 0 0 0 4px rgb(194 47 104 / 0.12);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-brand) 14%, transparent);
   }
 
   .admin-app .btn-secondary {
@@ -624,6 +627,18 @@
     .hero-watermark-layer {
       animation: none;
       will-change: auto;
+    }
+  }
+
+  /* Phones: keep the hero static and skip the expensive blend/composite. */
+  @media (max-width: 640px) {
+    .hero-watermark-layer {
+      animation: none;
+      will-change: auto;
+    }
+
+    .hero-watermark-image {
+      mix-blend-mode: normal;
     }
   }
 

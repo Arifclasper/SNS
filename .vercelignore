@@ -1,9 +1,6 @@
-.next
-node_modules
+# Never upload local secrets or build artifacts to a deployment.
 .env
 .env.*
-build.log
-tsconfig.tsbuildinfo
-logo.jpeg
-data
-.vercel
+.next
+.next-dev
+backups

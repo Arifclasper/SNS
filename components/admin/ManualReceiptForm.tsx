@@ -9,6 +9,7 @@ import {
   type AdminState,
 } from "@/app/admin/actions";
 import { money } from "@/lib/utils";
+import { CourierPicker } from "./CourierPicker";
 import {
   shippingForZone,
   type DeliveryFees,
@@ -35,6 +36,7 @@ export type ManualReceiptFormInitial = {
   customer_name: string;
   phone: string;
   tracking_no: string;
+  courier: string | null;
   entry_date: string;
   delivery_zone: string;
   delivery_address: string;
@@ -104,6 +106,7 @@ export function ManualReceiptForm({
   today,
   products,
   fees,
+  couriers,
   mode = "create",
   initial,
   returnTo,
@@ -111,6 +114,7 @@ export function ManualReceiptForm({
   today: string;
   products: ProductStockOption[];
   fees: DeliveryFees;
+  couriers: string[];
   mode?: "create" | "edit";
   initial?: ManualReceiptFormInitial;
   returnTo?: string;
@@ -263,6 +267,12 @@ export function ManualReceiptForm({
             defaultValue={initial?.tracking_no}
           />
         </div>
+
+        <CourierPicker
+          initialCourier={initial?.courier ?? null}
+          couriers={couriers}
+          name="courier"
+        />
 
         <div>
           <label htmlFor="receipt_delivery" className="label">

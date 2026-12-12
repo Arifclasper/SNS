@@ -91,6 +91,7 @@ deployment project settings.
 | `DEFAULT_LOW_STOCK_THRESHOLD` | No | Default low-stock threshold. Defaults to `5`. |
 | `MAX_QTY_PER_LINE` | No | Maximum quantity per cart line. Defaults to `20`. |
 | `COURIERS` | No | Comma-separated courier options in the admin order page. |
+| `META_GRAPH_VERSION` | No | Graph API version used by the optional Meta Conversions API. Defaults to `v23.0`. |
 | `NEXT_PUBLIC_MAX_UPLOAD_BYTES` | No | Maximum upload size in bytes. Defaults to 4194304 (4 MB). |
 | `NEXT_PUBLIC_UPLOAD_ACCEPT` | No | Comma-separated MIME types for the file picker. |
 | `UPLOAD_ALLOWED_MIME_TYPES` | No | Comma-separated MIME types accepted by the upload API. |
@@ -293,6 +294,32 @@ Admin detail pages use MongoDB ObjectId strings in the URL, for example
 `/admin/products/<objectid>` and `/admin/orders/<objectid>`. The cart is stored
 in the browser under the localStorage key `sns_cart_v2`; cart lines reference
 products by ObjectId string.
+
+## Meta ads and the Pixel
+
+**Admin → Meta ads** connects the storefront to Meta Business Suite. Ads themselves
+are created and paid for in Meta Business Suite / Ads Manager; this page only makes
+the website report the events Meta needs.
+
+1. On a computer, open [Meta Events Manager](https://business.facebook.com/events_manager2)
+   and create/select a Pixel for the store.
+2. Copy the 15–16 digit **Pixel ID** into Admin → Meta ads and save it.
+3. Switch Pixel tracking on.
+4. Open Events Manager → **Test Events** and load the storefront. `PageView`,
+   `ViewContent`, `AddToCart`, `InitiateCheckout` and `Purchase` are reported.
+5. Paste the **domain verification** code from Meta Business Settings; the site adds
+   the `facebook-domain-verification` meta tag automatically.
+6. In Ads Manager, choose this Pixel and the **Purchase** event for the campaign.
+
+The Pixel is loaded on the customer site only, never in the owner console. A
+**Conversions API access token** is optional: with a token, purchases are also sent
+from the server using hashed customer data, so blocked or closed tabs do not hide
+them. The token is stored server-side and masked in the admin form. The built-in
+**campaign link builder** generates UTM-tagged destination URLs for ads.
+
+The editable privacy page at `/privacy` (Admin → Settings → Privacy page) mentions
+the Pixel and ad measurement and is linked in the storefront footer. Meta often
+requires a privacy-policy URL during ad review.
 
 ## Deploy to Vercel
 

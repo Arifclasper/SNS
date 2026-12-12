@@ -7,9 +7,21 @@
  * original animated GIF, so first paint never downloads a huge animation.
  */
 
+export const WATERMARK_OPACITY_KEY = "homepage_watermark_opacity";
+export const DEFAULT_WATERMARK_OPACITY = 38;
+
 export type WatermarkMedia =
   | { kind: "video"; src: string; fallback?: string }
   | { kind: "image"; src: string };
+
+/** 0–100, matching the admin slider. */
+export function watermarkOpacity(
+  settings: Record<string, string | undefined>,
+): number {
+  const raw = Number(settings[WATERMARK_OPACITY_KEY]);
+  if (!Number.isFinite(raw)) return DEFAULT_WATERMARK_OPACITY;
+  return Math.min(100, Math.max(0, Math.round(raw)));
+}
 
 const GIPHY_MEDIA_RE = /^https?:\/\/(?:media|i)\.giphy\.com\/media\/([^/]+)\//i;
 const VIDEO_EXTENSION_RE = /\.(mp4|webm|ogg|ogv)$/i;

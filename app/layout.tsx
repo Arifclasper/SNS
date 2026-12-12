@@ -26,14 +26,18 @@ const greatVibes = Great_Vibes({
   subsets: ["latin"],
   weight: "400",
   display: "swap",
+  preload: false,
   variable: "--font-great-vibes",
 });
 
+// Only the medium italic weight is used by the logo subtitle and notebook.
+// Decorative fonts are not preloaded so they stay off the critical path.
 const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
-  weight: ["500", "600"],
+  weight: ["500"],
   style: ["italic"],
   display: "swap",
+  preload: false,
   variable: "--font-cormorant",
 });
 

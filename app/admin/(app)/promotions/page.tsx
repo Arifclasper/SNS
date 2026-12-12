@@ -1,8 +1,10 @@
 import { PageHeader } from "@/components/admin/PageHeader";
-import { StockClearanceForm } from "@/components/admin/StockClearanceForm";
+import { PromotionsForm } from "@/components/admin/PromotionsForm";
+import { SuggestionSettingsForm } from "@/components/admin/SuggestionSettingsForm";
 import { HOMEPAGE_PRODUCT_PICKER_LIMIT } from "@/lib/config";
-import { parseStockClearance } from "@/lib/promotions";
+import { parsePromotions } from "@/lib/promotions";
 import { getSettings, listProducts } from "@/lib/queries";
+import { parseProductSuggestions } from "@/lib/suggestions";
 
 export const metadata = { title: "Promotions" };
 
@@ -13,7 +15,8 @@ export default async function PromotionsPage({
 }) {
   const sp = await searchParams;
   const settings = await getSettings();
-  const promotion = parseStockClearance(settings);
+  const promotions = parsePromotions(settings);
+  const suggestions = parseProductSuggestions(settings);
 
   const active = await listProducts({
     status: "active",
@@ -27,44 +30,48 @@ export default async function PromotionsPage({
     slug: product.slug,
     price: product.price,
   }));
-  const selected: [string, string] = [
-    promotion.productIds[0] ?? "",
-    promotion.productIds[1] ?? "",
-  ];
 
   return (
     <>
       <PageHeader
-        title="Stock clearance"
-        description="Pick two active products to clear. When stock clearance mode is on, they replace the two small hero boxes, lead New Arrivals with a HOT OFFER badge, and the admin console switches to its fire theme."
+        title="Promotions"
+        description="Manage storefront badges, free delivery and pre-orders, and choose the suggestion products shown in the cart and on product pages."
       />
 
       {sp.saved && (
         <div className="mb-5 rounded-[6px] border border-success/25 bg-success-soft px-4 py-3 text-[13px] text-success">
-          Stock clearance promotion saved.
-        </div>
-      )}
-
-      {promotion.enabled && (
-        <div className="admin-fire-badge mb-5 rounded-[6px] px-4 py-3 text-[13px] font-semibold shadow-sm">
-          🔥 Fire mode is on — customers are seeing your hot offers.
+          {sp.saved === "suggestions"
+            ? "Product suggestions saved."
+            : "Promotions saved."}
         </div>
       )}
 
       <section className="card p-5">
-        <h2 className="text-[13px] font-semibold text-ink">
-          Stock clearance promotion
-        </h2>
+        <h2 className="text-[13px] font-semibold text-ink">Promotion manager</h2>
         <p className="mt-1 max-w-[70ch] text-[12px] leading-relaxed text-muted">
-          Choose two active products. They are shown in the order picked: the first replaces
-          the top-right hero box, the second replaces the slider box, and both appear first
-          in New Arrivals. Turn the mode off to restore your regular homepage.
+          Promotion badges appear on product cards across the storefront. Multiple
+          badges stack on one product in a fixed order, and products always keep
+          their arrange order.
         </p>
 
-        <StockClearanceForm
+        <PromotionsForm promotions={promotions} products={products} />
+      </section>
+
+      <section className="card mt-5 p-5">
+        <h2 className="text-[13px] font-semibold text-ink">
+          Product suggestions
+        </h2>
+        <p className="mt-1 max-w-[70ch] text-[12px] leading-relaxed text-muted">
+          Choose the products shown in the cart&apos;s &ldquo;Add more for you&rdquo;
+          strip and on product pages under &ldquo;You may also like&rdquo;. They
+          appear in the order picked. Leave the list empty to keep automatic
+          suggestions.
+        </p>
+
+        <SuggestionSettingsForm
           products={products}
-          enabled={promotion.enabled}
-          selected={selected}
+          enabled={suggestions.enabled}
+          productIds={suggestions.productIds}
         />
       </section>
     </>

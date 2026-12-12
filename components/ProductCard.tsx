@@ -1,17 +1,21 @@
 import Link from "next/link";
+import type { PromotionBadge } from "@/lib/promotions";
 import type { ProductWithCategory } from "@/lib/types";
 import { discountPercent, money, stockState } from "@/lib/utils";
 import { ProductArt } from "./ProductArt";
+import { PromotionBadges } from "./PromotionBadges";
 
 export function ProductCard({
   product,
-  hotOffer = false,
+  badges = [],
 }: {
   product: ProductWithCategory;
-  hotOffer?: boolean;
+  badges?: PromotionBadge[];
 }) {
   const off = discountPercent(product.price, product.compare_at_price);
   const stock = stockState(product.stock, product.low_stock_threshold);
+  const hasPreorderBadge = badges.some((badge) => badge.key === "preorder");
+  const showSoldOut = stock === "out" && !hasPreorderBadge;
 
   return (
     <Link href={`/product/${product.slug}`} className="group block">
@@ -30,16 +34,11 @@ export function ProductCard({
           </span>
         )}
 
-        {(hotOffer || stock === "out") && (
-          <div className="absolute right-3 top-3 flex flex-col items-end gap-1">
-            {hotOffer && (
-              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-[#ff8a3d] via-[#ff5a4f] to-[#ff2e63] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
-                <span aria-hidden="true">🔥</span>
-                HOT OFFER
-              </span>
-            )}
-            {stock === "out" && (
-              <span className="whitespace-nowrap rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-strong">
+        {(badges.length > 0 || showSoldOut) && (
+          <div className="absolute right-3 top-3 flex max-w-[calc(100%_-_3rem)] flex-col items-end gap-1">
+            <PromotionBadges badges={badges} />
+            {showSoldOut && (
+              <span className="whitespace-nowrap rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-strong shadow-sm">
                 Sold out
               </span>
             )}

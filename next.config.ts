@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
+  // `next dev` and `next start` must never share `.next`: the dev compiler
+  // rewrites the build output and silently removes the production server-action
+  // manifest, which makes every admin form (payments, settings, etc.) no-op.
+  distDir: process.env.NODE_ENV === "development" ? ".next-dev" : ".next",
   async redirects() {
     return [
       {

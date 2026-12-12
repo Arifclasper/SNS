@@ -9,6 +9,7 @@ import {
 } from "@/lib/queries";
 import { deliveryFees } from "@/lib/delivery";
 import { storeDayKey } from "@/lib/order-code";
+import { parseCourierCompanies } from "@/lib/settings";
 
 export const metadata = { title: "Edit receipt" };
 
@@ -31,6 +32,7 @@ export default async function EditReceiptPage({
   if (!receipt) notFound();
 
   const fees = deliveryFees(settings);
+  const couriers = parseCourierCompanies(settings);
   const detailHref = `/admin/receipts/${receipt.id}`;
 
   return (
@@ -71,11 +73,13 @@ export default async function EditReceiptPage({
           today={storeDayKey()}
           products={products}
           fees={fees}
+          couriers={couriers}
           initial={{
             id: receipt.id,
             customer_name: receipt.customer_name,
             phone: receipt.phone,
             tracking_no: receipt.tracking_no,
+            courier: receipt.courier,
             entry_date: receipt.entry_date,
             delivery_zone: receipt.delivery_zone,
             delivery_address: receipt.delivery_address,

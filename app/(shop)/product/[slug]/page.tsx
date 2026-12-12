@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { MetaProductView } from "@/components/MetaProductView";
 import { ProductCard } from "@/components/ProductCard";
 import { ProductDetail } from "@/components/ProductDetail";
 import { ProductReviews } from "@/components/ProductReviews";
@@ -9,10 +10,12 @@ import {
   getProductBySlug,
   getProductColors,
   getProductVariants,
-  getRelatedProducts,
+  getSettings,
   listProductReviews,
   listProductSlugs,
 } from "@/lib/queries";
+import { preorderEnabled, promotionBadgesForProducts } from "@/lib/promotions";
+import { listSuggestedRelatedProducts } from "@/lib/suggestion-queries";
 import { parseSizes } from "@/lib/utils";
 
 export const revalidate = 300;
@@ -45,15 +48,24 @@ export default async function ProductPage({
 
   if (!product || product.status !== "active") notFound();
 
+  const settings = await getSettings();
   const [related, colors, variants, reviews] = await Promise.all([
-    getRelatedProducts(product.id, product.category_id, 4),
+    listSuggestedRelatedProducts(settings, product.id, product.category_id, 4),
     getProductColors(product.id),
     getProductVariants(product.id),
     listProductReviews(product.id),
   ]);
+  const badgeMap = promotionBadgesForProducts(settings, [product, ...related]);
 
   return (
     <>
+      <MetaProductView
+        productId={product.id}
+        name={product.name}
+        price={product.price}
+        category={product.category_name}
+      />
+
       <SetWhatsAppProduct
         product={{
           name: product.name,
@@ -113,6 +125,8 @@ export default async function ProductPage({
             stock: color.stock,
           }))}
           variants={variants}
+          preorderEnabled={preorderEnabled(settings)}
+          badges={badgeMap[product.id] ?? []}
         />
 
         <ProductReviews productId={product.id} reviews={reviews} />
@@ -132,7 +146,11 @@ export default async function ProductPage({
             </div>
             <div className="mt-8 grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-4">
               {related.map((item) => (
-                <ProductCard key={item.id} product={item} />
+                <ProductCard
+                  key={item.id}
+                  product={item}
+                  badges={badgeMap[item.id] ?? []}
+                />
               ))}
             </div>
           </section>

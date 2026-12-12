@@ -3,7 +3,7 @@ import { isAuthed } from "@/lib/auth";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { getSettings } from "@/lib/queries";
 import { unreadMessageCount } from "@/lib/messages";
-import { parseAdminThemeGif } from "@/lib/admin-theme";
+import { parseAdminThemeCustom, parseAdminThemeGif } from "@/lib/admin-theme";
 
 export const dynamic = "force-dynamic";
 
@@ -26,9 +26,9 @@ export default async function ProtectedAdminLayout({
       storeLogo={settings.store_logo?.trim() ?? ""}
       storeName={settings.store_name?.trim() ?? ""}
       unreadMessages={unreadMessages}
-      hotMode={settings.stock_clearance_enabled === "1"}
       adminThemeId={settings.admin_theme?.trim() || "rose"}
       adminGif={parseAdminThemeGif(settings)}
+      adminThemeCustom={parseAdminThemeCustom(settings)}
     >
       {children}
     </AdminShell>

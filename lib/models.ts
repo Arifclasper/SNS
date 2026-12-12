@@ -67,6 +67,8 @@ const ProductSchema = new Schema(
 );
 ProductSchema.index({ status: 1, created_at: -1 });
 ProductSchema.index({ status: 1, category_id: 1, position: 1 });
+ProductSchema.index({ status: 1, position: 1, created_at: -1 });
+ProductSchema.index({ category_id: 1, status: 1, created_at: -1 });
 
 const ProductColorSchema = new Schema(
   {
@@ -141,6 +143,17 @@ const StockMoveSchema = new Schema(
 );
 StockMoveSchema.index({ product_id: 1, created_at: -1 });
 
+const OrderPaymentEventSchema = new Schema(
+  {
+    /** booking = booking money, full = final/remaining payment */
+    kind: { type: String, enum: ["booking", "full"], required: true },
+    amount: { type: Number, required: true },
+    at: { type: String, required: true },
+    note: { type: String, default: null },
+  },
+  { _id: false },
+);
+
 const OrderSchema = new Schema(
   {
     code: { type: String, required: true, unique: true },
@@ -164,6 +177,13 @@ const OrderSchema = new Schema(
     payment_ref: { type: String, default: null },
     payment_sender: { type: String, default: null },
     paid_at: { type: String, default: null },
+    /** Every confirmed payment for this order, oldest first. */
+    payment_events: { type: [OrderPaymentEventSchema], default: [] },
+    payment_updated_at: { type: String, default: null },
+    /** Why delivery was free: an offer rule or the spend threshold. */
+    free_delivery_reason: { type: String, default: null },
+    /** True when at least one line is a pre-order (no stock was deducted). */
+    has_preorder: { type: Boolean, default: false, index: true },
     /** Set when the owner first opens the order in the admin console. */
     admin_seen_at: { type: String, default: null },
     subtotal: { type: Number, required: true },
@@ -181,6 +201,7 @@ OrderSchema.index(
   { unique: true, partialFilterExpression: { public_token: { $type: "string" } } },
 );
 OrderSchema.index({ status: 1, created_at: -1 });
+OrderSchema.index({ has_preorder: 1, created_at: -1 });
 
 const OrderItemSchema = new Schema(
   {
@@ -198,6 +219,8 @@ const OrderItemSchema = new Schema(
     color_id: { type: Schema.Types.ObjectId, ref: "ProductColor", default: null },
     unit_price: { type: Number, required: true },
     qty: { type: Number, required: true },
+    /** Pre-order line: stock was not checked, deducted or moved. */
+    preorder: { type: Boolean, default: false },
   },
   { collection: "order_items", versionKey: false },
 );
@@ -287,6 +310,8 @@ const ManualReceiptSchema = new Schema(
     receipt_no: { type: String, required: true, unique: true },
     /** Entered by the owner and printed large on the PDF. */
     tracking_no: { type: String, required: true, index: true },
+    /** Managed courier company snapshot; null on older receipts. */
+    courier: { type: String, default: null },
     /** Optional for walk-in customers. */
     customer_name: { type: String, default: "" },
     /** Optional for walk-in customers. */
@@ -308,6 +333,25 @@ const ManualReceiptSchema = new Schema(
   },
   { collection: "manual_receipts", versionKey: false },
 );
+
+/*
+ * Auditable revenue reporting resets. A row is written every time the owner
+ * starts a new revenue baseline or restores the previous one. No orders,
+ * payments, receipts or ledger entries are ever deleted by this feature.
+ */
+const RevenueResetSchema = new Schema(
+  {
+    /** ISO timestamp when reporting starts (or started) for this baseline. */
+    at: { type: String, required: true, index: true },
+    /** Admin name snapshot. */
+    by: { type: String, default: "Owner" },
+    reason: { type: String, default: null },
+    undone_at: { type: String, default: null },
+    undone_by: { type: String, default: null },
+  },
+  { collection: "revenue_resets", versionKey: false },
+);
+RevenueResetSchema.index({ at: -1 });
 
 const ReviewSchema = new Schema(
   {
@@ -478,6 +522,9 @@ export const LedgerEntry: Model<any> =
   (models.LedgerEntry as Model<any>) || model("LedgerEntry", LedgerEntrySchema);
 export const ManualReceipt: Model<any> =
   (models.ManualReceipt as Model<any>) || model("ManualReceipt", ManualReceiptSchema);
+export const RevenueReset: Model<any> =
+  (models.RevenueReset as Model<any>) ||
+  model("RevenueReset", RevenueResetSchema);
 export const Review: Model<any> =
   (models.Review as Model<any>) || model("Review", ReviewSchema);
 export const TrackingAttempt: Model<any> =
@@ -513,6 +560,7 @@ export const ALL_MODELS = [
   Media,
   LedgerEntry,
   ManualReceipt,
+  RevenueReset,
   Review,
   TrackingAttempt,
   ReviewAttempt,
@@ -662,6 +710,20 @@ export function orderDTO(doc: any) {
     payment_ref: doc.payment_ref ?? null,
     payment_sender: doc.payment_sender ?? null,
     paid_at: doc.paid_at ?? null,
+    payment_events: (Array.isArray(doc.payment_events) ? doc.payment_events : []).map(
+      (event: any) => ({
+        kind: event?.kind === "booking" ? "booking" : "full",
+        amount: Number(event?.amount) || 0,
+        at: String(event?.at ?? ""),
+        note: event?.note ?? null,
+      }),
+    ),
+    payment_updated_at: doc.payment_updated_at ?? null,
+    free_delivery_reason:
+      doc.free_delivery_reason === "offer" || doc.free_delivery_reason === "threshold"
+        ? doc.free_delivery_reason
+        : null,
+    has_preorder: Boolean(doc.has_preorder),
     admin_seen_at: doc.admin_seen_at ?? null,
     subtotal: doc.subtotal,
     shipping: doc.shipping,
@@ -686,6 +748,7 @@ export function orderItemDTO(doc: any) {
     color_id: idOf(doc.color_id),
     unit_price: doc.unit_price,
     qty: doc.qty,
+    preorder: Boolean(doc.preorder),
   };
 }
 
@@ -716,6 +779,7 @@ export function manualReceiptDTO(doc: any) {
     id: idOf(doc._id)!,
     receipt_no: doc.receipt_no,
     tracking_no: doc.tracking_no,
+    courier: doc.courier ?? null,
     customer_name: doc.customer_name ?? "",
     phone: doc.phone ?? "",
     items: (Array.isArray(doc.items) ? doc.items : []).map((item: any) => ({
@@ -740,6 +804,18 @@ export function manualReceiptDTO(doc: any) {
     entry_date: doc.entry_date,
     total: Number(doc.total) || 0,
     created_at: doc.created_at,
+  };
+}
+
+export function revenueResetDTO(doc: any) {
+  if (!doc) return undefined;
+  return {
+    id: idOf(doc._id)!,
+    at: String(doc.at ?? ""),
+    by: String(doc.by ?? "Owner"),
+    reason: doc.reason ?? null,
+    undone_at: doc.undone_at ?? null,
+    undone_by: doc.undone_by ?? null,
   };
 }
 

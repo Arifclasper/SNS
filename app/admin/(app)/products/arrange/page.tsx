@@ -23,7 +23,7 @@ export default async function ArrangeProductsPage({
 
       <PageHeader
         title="Arrange products"
-        description="This is the order customers see by default on the storefront. Drag rows or use the arrows, then save."
+        description="This order controls All products, category pages and the homepage New Arrivals. The homepage grid is exactly the first 8 active products in this order; promotions only add badges and never move products. Drag rows or use the arrows, then save."
         action={
           <Link href="/admin/products" className="btn btn-secondary btn-sm">
             Back to products

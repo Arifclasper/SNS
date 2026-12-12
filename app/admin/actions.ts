@@ -37,7 +37,7 @@ import { deleteOrder, setOrderStatus, updateOrder } from "@/lib/orders";
 import { applyStockDelta, readStock, type StockRef } from "@/lib/stock";
 import { cleanHeroUrl, parseHeroSettings } from "@/lib/hero";
 import { parseHomepageContent } from "@/lib/homepage-content";
-import { httpUrl, normalizePhone } from "@/lib/settings";
+import { httpUrl, normalizePhone, parseCourierCompanies } from "@/lib/settings";
 import { isStorefrontThemeId } from "@/lib/storefront-theme";
 import {
   CUSTOM_GIF_THEME_ID,
@@ -45,9 +45,9 @@ import {
   isAdminThemeId,
 } from "@/lib/admin-theme";
 import {
-  STOCK_CLEARANCE_ENABLED_KEY,
-  STOCK_CLEARANCE_PRODUCTS_KEY,
-} from "@/lib/promotions";
+  DEFAULT_WATERMARK_OPACITY,
+  WATERMARK_OPACITY_KEY,
+} from "@/lib/watermark";
 import { normalizeVideoUrl } from "@/lib/video";
 import {
   cleanColorName,
@@ -1477,6 +1477,14 @@ export async function saveContactSettings(
   const rawFacebook = String(formData.get("facebook_url") ?? "").trim();
   const rawInstagram = String(formData.get("instagram_url") ?? "").trim();
   const rawYoutube = String(formData.get("youtube_url") ?? "").trim();
+  const rawWarningHeading = String(formData.get("booking_warning_heading") ?? "").trim();
+  const rawWarningText = String(formData.get("booking_warning_text") ?? "").trim();
+  const rawWarningNote = String(formData.get("booking_warning_note") ?? "").trim();
+  const rawWarningCartFootnote = String(
+    formData.get("booking_warning_cart_footnote") ?? "",
+  ).trim();
+  const rawPaymentNotice = String(formData.get("payment_notice_text") ?? "").trim();
+  const rawCheckoutHint = String(formData.get("checkout_payment_hint") ?? "").trim();
   const onlinePaymentsEnabled = formData.get("online_payments_enabled") === "on";
 
   const phone = normalizePhone(rawPhone);
@@ -1513,6 +1521,18 @@ export async function saveContactSettings(
 
   if (rawAddress.length > 240)
     return { error: "Address must be 240 characters or fewer." };
+  if (rawWarningHeading.length > 40)
+    return { error: "The booking warning heading must be 40 characters or fewer." };
+  if (rawWarningText.length > 300)
+    return { error: "The booking warning main text must be 300 characters or fewer." };
+  if (rawWarningNote.length > 200)
+    return { error: "The booking warning note must be 200 characters or fewer." };
+  if (rawWarningCartFootnote.length > 120)
+    return { error: "The cart footnote must be 120 characters or fewer." };
+  if (rawPaymentNotice.length > 400)
+    return { error: "The payment notice must be 400 characters or fewer." };
+  if (rawCheckoutHint.length > 240)
+    return { error: "The checkout intro line must be 240 characters or fewer." };
 
   await Setting.updateOne(
     { _id: "store_phone" },
@@ -1564,7 +1584,42 @@ export async function saveContactSettings(
     { $set: { value: youtube } },
     { upsert: true },
   );
+  await Setting.updateOne(
+    { _id: "booking_warning_heading" },
+    { $set: { value: rawWarningHeading } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "booking_warning_text" },
+    { $set: { value: rawWarningText } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "booking_warning_note" },
+    { $set: { value: rawWarningNote } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "booking_warning_cart_footnote" },
+    { $set: { value: rawWarningCartFootnote } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "payment_notice_text" },
+    { $set: { value: rawPaymentNotice } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: "checkout_payment_hint" },
+    { $set: { value: rawCheckoutHint } },
+    { upsert: true },
+  );
 
+  revalidatePath("/admin/settings");
+  revalidatePath("/");
+  revalidatePath("/cart");
+  revalidatePath("/checkout");
+  revalidatePath("/order/[token]", "page");
   revalidatePath("/", "layout");
   redirect("/admin/settings?saved=1");
 }
@@ -1708,58 +1763,6 @@ export async function saveAdminTheme(
   redirect("/admin/appearance?adminSaved=1");
 }
 
-/* --------------------------- stock clearance --------------------------- */export async function saveStockClearanceSettings(
-  _prev: AdminState,
-  formData: FormData,
-): Promise<AdminState> {
-  await requireAdmin();
-  await ready();
-
-  const enabled = formData.get("stock_clearance_enabled") === "on";
-  const rawIds = [0, 1]
-    .map((index) => String(formData.get(`stock_product_${index}`) ?? "").trim())
-    .filter(Boolean);
-
-  if (new Set(rawIds).size !== rawIds.length) {
-    return { error: "Choose two different products." };
-  }
-  if (rawIds.some((id) => !isObjectId(id))) {
-    return { error: "Choose valid products." };
-  }
-  if (enabled && rawIds.length < 2) {
-    return { error: "Choose two products before turning stock clearance on." };
-  }
-
-  const rows = rawIds.length
-    ? await Product.find({
-        _id: { $in: rawIds.map((id) => toObjectId(id)) },
-        status: "active",
-      })
-        .select({ _id: 1 })
-        .lean()
-    : [];
-  const found = new Set(rows.map((row: any) => String(row._id)));
-  if (rawIds.some((id) => !found.has(id))) {
-    return { error: "One of those products is no longer available." };
-  }
-
-  await Setting.updateOne(
-    { _id: STOCK_CLEARANCE_ENABLED_KEY },
-    { $set: { value: enabled ? "1" : "0" } },
-    { upsert: true },
-  );
-  await Setting.updateOne(
-    { _id: STOCK_CLEARANCE_PRODUCTS_KEY },
-    { $set: { value: JSON.stringify(rawIds.slice(0, 2)) } },
-    { upsert: true },
-  );
-
-  revalidatePath("/", "layout");
-  revalidatePath("/admin", "layout");
-  revalidatePath("/admin/promotions");
-  redirect("/admin/promotions?saved=1");
-}
-
 /* ----------------------------- admin profile --------------------------- */
 export async function saveAdminProfile(
   _prev: AdminState,
@@ -1800,6 +1803,13 @@ export async function saveHomepageSettings(formData: FormData) {
   });
   const logo = cleanHeroUrl(formData.get("store_logo"));
   const watermark = cleanHeroUrl(formData.get("homepage_watermark"));
+
+  const opacityField = String(formData.get(WATERMARK_OPACITY_KEY) ?? "").trim();
+  const parsedOpacity = Number(opacityField);
+  const homepageWatermarkOpacity =
+    opacityField && Number.isFinite(parsedOpacity)
+      ? Math.min(100, Math.max(0, Math.round(parsedOpacity)))
+      : DEFAULT_WATERMARK_OPACITY;
 
   // Welcome copy: collapse single-line fields to one space, keep the heading's
   // internal line breaks, and persist empty strings so the owner can hide a
@@ -1864,6 +1874,11 @@ export async function saveHomepageSettings(formData: FormData) {
   await Setting.updateOne(
     { _id: "homepage_watermark" },
     { $set: { value: watermark } },
+    { upsert: true },
+  );
+  await Setting.updateOne(
+    { _id: WATERMARK_OPACITY_KEY },
+    { $set: { value: String(homepageWatermarkOpacity) } },
     { upsert: true },
   );
   await Setting.updateOne(
@@ -2497,10 +2512,20 @@ export async function createManualReceipt(
     .trim()
     .slice(0, 300);
   const entryDate = String(formData.get("entry_date") ?? "").trim();
+  const courierRaw = String(formData.get("courier") ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 40);
+  const courier = courierRaw || null;
 
   if (!trackingNo) return { error: "Enter the tracking number." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(entryDate)) {
     return { error: "Choose the date shown on the receipt." };
+  }
+
+  const settings = await getSettings();
+  if (courier && !parseCourierCompanies(settings).includes(courier)) {
+    return { error: "Choose a courier company from Settings." };
   }
 
   const productIds = formData
@@ -2691,7 +2716,6 @@ export async function createManualReceipt(
   }));
 
   const subtotal = Math.round(items.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
-  const settings = await getSettings();
   const fees = deliveryFees(settings);
   const deliveryZone =
     String(formData.get("delivery_zone") ?? "dhaka") === "outside" ? "outside" : "dhaka";
@@ -2743,6 +2767,7 @@ export async function createManualReceipt(
             _id: id,
             receipt_no: receiptNo,
             tracking_no: trackingNo,
+            courier,
             customer_name: customerName,
             phone,
             items,
@@ -2831,10 +2856,25 @@ export async function updateManualReceipt(
     .trim()
     .slice(0, 300);
   const entryDate = String(formData.get("entry_date") ?? "").trim();
+  const courierRaw = String(formData.get("courier") ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 40);
+  const courier = courierRaw || null;
 
   if (!trackingNo) return { error: "Enter the tracking number." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(entryDate)) {
     return { error: "Choose the date shown on the receipt." };
+  }
+
+  const settings = await getSettings();
+  const currentCourier = String(receipt.courier ?? "").trim();
+  if (
+    courier &&
+    courier !== currentCourier &&
+    !parseCourierCompanies(settings).includes(courier)
+  ) {
+    return { error: "Choose a courier company from Settings." };
   }
 
   const productIds = formData
@@ -2952,7 +2992,6 @@ export async function updateManualReceipt(
   }
 
   const subtotal = Math.round(lines.reduce((sum, line) => sum + line.amount, 0) * 100) / 100;
-  const settings = await getSettings();
   const fees = deliveryFees(settings);
   const deliveryZone =
     String(formData.get("delivery_zone") ?? "dhaka") === "outside" ? "outside" : "dhaka";
@@ -3131,6 +3170,7 @@ export async function updateManualReceipt(
         {
           $set: {
             tracking_no: trackingNo,
+            courier,
             customer_name: customerName,
             phone,
             items,

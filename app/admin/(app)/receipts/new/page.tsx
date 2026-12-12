@@ -4,6 +4,7 @@ import { ManualReceiptForm } from "@/components/admin/ManualReceiptForm";
 import { getProductStockOptions, getSettings } from "@/lib/queries";
 import { deliveryFees } from "@/lib/delivery";
 import { storeDayKey } from "@/lib/order-code";
+import { parseCourierCompanies } from "@/lib/settings";
 
 export const metadata = { title: "Create receipt" };
 
@@ -18,6 +19,7 @@ export default async function NewReceiptPage({
     getSettings(),
   ]);
   const fees = deliveryFees(settings);
+  const couriers = parseCourierCompanies(settings);
   return (
     <>
       <div className="mb-4 flex items-center gap-3">
@@ -44,7 +46,12 @@ export default async function NewReceiptPage({
             {sp.error}
           </div>
         )}
-        <ManualReceiptForm today={storeDayKey()} products={products} fees={fees} />
+        <ManualReceiptForm
+          today={storeDayKey()}
+          products={products}
+          fees={fees}
+          couriers={couriers}
+        />
       </section>
     </>
   );

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Catalog } from "@/components/Catalog";
-import { getCategoryTree, listProducts } from "@/lib/queries";
+import { promotionBadgesForProducts } from "@/lib/promotions";
+import { getCategoryTree, getSettings, listProducts } from "@/lib/queries";
 import { STOREFRONT_PAGE_SIZE } from "@/lib/config";
 
 export const metadata: Metadata = { title: "All products" };
@@ -16,13 +17,17 @@ export default async function ProductsPage({
   const sortParam = typeof sp.sort === "string" ? sp.sort : "";
   const sort = STOREFRONT_SORTS.has(sortParam) ? sortParam : "manual";
   const page = Math.max(1, Number(sp.page) || 1);
-  const tree = await getCategoryTree();
-  const result = await listProducts({
-    sort,
-    page,
-    perPage: STOREFRONT_PAGE_SIZE,
-    status: "active",
-  });
+  const [tree, result, settings] = await Promise.all([
+    getCategoryTree(),
+    listProducts({
+      sort,
+      page,
+      perPage: STOREFRONT_PAGE_SIZE,
+      status: "active",
+    }),
+    getSettings(),
+  ]);
+  const badges = promotionBadgesForProducts(settings, result.rows);
 
   return (
     <Catalog
@@ -31,6 +36,7 @@ export default async function ProductsPage({
       crumbs={[{ label: "Home", href: "/" }, { label: "All products" }]}
       tree={tree}
       products={result.rows}
+      badges={badges}
       total={result.total}
       basePath="/products"
       page={result.page}

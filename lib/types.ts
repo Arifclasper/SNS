@@ -81,6 +81,15 @@ export type StockMove = {
   created_at: string;
 };
 
+export type OrderPaymentEvent = {
+  /** booking = booking money, full = final/remaining payment. */
+  kind: "booking" | "full";
+  amount: number;
+  /** ISO timestamp when the owner confirmed this payment. */
+  at: string;
+  note: string | null;
+};
+
 export type Order = {
   id: string;
   code: string;
@@ -102,6 +111,13 @@ export type Order = {
   payment_ref: string | null;
   payment_sender: string | null;
   paid_at: string | null;
+  /** Confirmed payment history, oldest first. */
+  payment_events: OrderPaymentEvent[];
+  payment_updated_at: string | null;
+  /** `offer` when a product-based free delivery offer applied. */
+  free_delivery_reason: "offer" | "threshold" | null;
+  /** True when at least one line is a pre-order and no stock was deducted. */
+  has_preorder: boolean;
   /** Set when the owner first opens the order in the admin console. */
   admin_seen_at: string | null;
   subtotal: number;
@@ -124,6 +140,8 @@ export type OrderItem = {
   color_id: string | null;
   unit_price: number;
   qty: number;
+  /** Pre-order line: stock was not checked, deducted or moved. */
+  preorder: boolean;
 };
 
 export type LedgerKind = "income" | "expense";
@@ -167,6 +185,8 @@ export type ManualReceipt = {
   receipt_no: string;
   /** Admin-entered tracking number shown large on the PDF. */
   tracking_no: string;
+  /** Managed courier company snapshot; null on older receipts. */
+  courier: string | null;
   /** Optional — may be blank for a walk-in customer. */
   customer_name: string;
   /** Optional — may be blank. */
@@ -261,6 +281,18 @@ export type CartLine = {
   colorId: string | null;
   color: string | null;
   qty: number;
+  /** Customer chose to pre-order a sold-out product. */
+  preorder?: boolean;
+};
+
+export type RevenueReset = {
+  id: string;
+  /** ISO timestamp when this baseline started. */
+  at: string;
+  by: string;
+  reason: string | null;
+  undone_at: string | null;
+  undone_by: string | null;
 };
 
 export type CartSuggestion = {

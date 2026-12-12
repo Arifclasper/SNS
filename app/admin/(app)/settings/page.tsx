@@ -6,10 +6,25 @@ import { ContactSettingsForm } from "@/components/admin/ContactSettingsForm";
 import { FooterSettingsForm } from "@/components/admin/FooterSettingsForm";
 import { AdminProfileForm } from "@/components/admin/AdminProfileForm";
 import { CartSettingsForm } from "@/components/admin/CartSettingsForm";
+import { CourierCompaniesForm } from "@/components/admin/CourierCompaniesForm";
+import { ReceiptNoteForm } from "@/components/admin/ReceiptNoteForm";
+import { PrivacyTextForm } from "@/components/admin/PrivacyTextForm";
 import { getSettings } from "@/lib/queries";
-import { CURRENCY_CODE, CURRENCY_SYMBOL, STORE_NAME, STORE_PHONE } from "@/lib/config";
+import {
+  CURRENCY_CODE,
+  CURRENCY_SYMBOL,
+  STORE_NAME,
+  STORE_PHONE,
+} from "@/lib/config";
 import { deliveryFees } from "@/lib/delivery";
-import { cartSuggestionCount, footerContent, storeContact } from "@/lib/settings";
+import { receiptNote } from "@/lib/receipt-note";
+import { privacyText } from "@/lib/privacy";
+import {
+  cartSuggestionCount,
+  footerContent,
+  parseCourierCompanies,
+  storeContact,
+} from "@/lib/settings";
 
 export const metadata = { title: "Settings" };
 
@@ -23,6 +38,17 @@ export default async function SettingsPage({
   const fees = deliveryFees(settings);
   const contact = storeContact(settings);
   const footer = footerContent(settings);
+  const couriers = parseCourierCompanies(settings);
+  const savedMessage =
+    sp.saved === "offer"
+      ? "Free delivery offer saved."
+      : sp.saved === "courier"
+        ? "Courier companies saved."
+        : sp.saved === "receipt"
+          ? "Receipt note saved."
+          : sp.saved === "privacy"
+            ? "Privacy text saved."
+            : "Settings saved.";
 
   return (
     <>
@@ -33,7 +59,7 @@ export default async function SettingsPage({
 
       {sp.saved && (
         <div className="mb-5 rounded-[6px] border border-success/25 bg-success-soft px-4 py-3 text-[13px] text-success">
-          Settings saved.
+          {savedMessage}
         </div>
       )}
 
@@ -91,6 +117,33 @@ export default async function SettingsPage({
           </section>
 
           <section className="card p-5">
+            <h2 className="text-[13px] font-semibold text-ink">Courier companies</h2>
+            <p className="mt-1 mb-4 text-[12px] text-muted">
+              The courier list used on order tracking and manual receipts. Add, remove
+              or reorder companies; old orders keep the name they were saved with.
+            </p>
+            <CourierCompaniesForm companies={couriers} />
+          </section>
+
+          <section className="card p-5">
+            <h2 className="text-[13px] font-semibold text-ink">Receipt note</h2>
+            <p className="mt-1 mb-4 text-[12px] text-muted">
+              A short message printed on every receipt. Leave it blank to hide the note
+              box completely.
+            </p>
+            <ReceiptNoteForm value={receiptNote(settings)} />
+          </section>
+
+          <section className="card p-5">
+            <h2 className="text-[13px] font-semibold text-ink">Privacy page</h2>
+            <p className="mt-1 mb-4 text-[12px] text-muted">
+              The text shown at <code className="rounded bg-raised px-1">/privacy</code>,
+              linked from the storefront footer.
+            </p>
+            <PrivacyTextForm value={privacyText(settings)} />
+          </section>
+
+          <section className="card p-5">
             <h2 className="text-[13px] font-semibold text-ink">Cart suggestions</h2>
             <p className="mt-1 mb-4 text-[12px] text-muted">
               How many products appear in “Add more for you” inside the cart.
@@ -117,6 +170,12 @@ export default async function SettingsPage({
               facebookUrl={settings.facebook_url ?? ""}
               instagramUrl={settings.instagram_url ?? ""}
               youtubeUrl={settings.youtube_url ?? ""}
+              bookingWarningHeading={contact.bookingWarning.heading}
+              bookingWarningText={contact.bookingWarning.text}
+              bookingWarningNote={contact.bookingWarning.note}
+              bookingWarningCartFootnote={contact.bookingWarning.cartFootnote}
+              bookingWarningPaymentNotice={contact.bookingWarning.paymentNotice}
+              bookingWarningCheckoutHint={contact.bookingWarning.checkoutHint}
             />
           </section>
 

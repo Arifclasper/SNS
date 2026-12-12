@@ -59,6 +59,8 @@ type Props = {
   videoCount?: number;
   activeVideo?: number | null;
   onVideoSelect?: (index: number) => void;
+  /** Global pre-order switch from settings. */
+  preorderEnabled?: boolean;
 };
 
 export function AddToCart({
@@ -71,6 +73,7 @@ export function AddToCart({
   videoCount = 0,
   activeVideo = null,
   onVideoSelect,
+  preorderEnabled = false,
 }: Props) {
   const { add } = useCart();
   const [qty, setQty] = useState(1);
@@ -157,6 +160,8 @@ export function AddToCart({
     : needsColor
       ? allColors.every((color) => colorAggregateStock(color.id) <= 0)
       : productTotal <= 0;
+  /** Sold-out products can be ordered as pre-orders while the owner allows it. */
+  const preorderMode = preorderEnabled && productSoldOut;
 
   function hasVariantRow(sizeValue: string | null, colorId: string) {
     return variants.some(
@@ -189,6 +194,7 @@ export function AddToCart({
   // A size is sold out when none of its variant rows can actually be bought,
   // including colourless rows when the product has no colour picker.
   const sizeSoldOut =
+    !preorderMode &&
     hasVariants &&
     needsSize &&
     Boolean(size) &&
@@ -205,7 +211,7 @@ export function AddToCart({
             (variant) =>
               (variant.size ?? null) === selectedSize &&
               (variant.color_id ?? null) === color.id &&
-              Math.max(0, variant.stock) > 0,
+              (preorderMode || Math.max(0, variant.stock) > 0),
           ),
         )
       : [];
@@ -218,6 +224,26 @@ export function AddToCart({
   let colorOptions: ColorOption[];
   if (!needsColor) {
     colorOptions = [];
+  } else if (preorderMode) {
+    // Pre-order: existing size × colour combinations stay selectable even when
+    // their stock is zero. Combinations that never existed stay disabled.
+    colorOptions = allColors.map((color) => {
+      if (!hasVariants) {
+        return { color, stock: 0, disabled: false, note: "Pre-order" };
+      }
+      if (needsSize && size) {
+        if (!hasVariantRow(selectedSize, color.id)) {
+          return { color, stock: null, disabled: true, note: "Not in this size" };
+        }
+        return { color, stock: 0, disabled: false, note: "Pre-order" };
+      }
+      const exists = variants.some(
+        (variant) => (variant.color_id ?? null) === color.id,
+      );
+      return exists
+        ? { color, stock: 0, disabled: false, note: "Pre-order" }
+        : { color, stock: null, disabled: true, note: "Not available" };
+    });
   } else if (!hasVariants) {
     // Legacy products: ProductColor.stock is authoritative and independent of
     // the chosen size.
@@ -274,7 +300,9 @@ export function AddToCart({
     : 0;
 
   let effectiveStock: number;
-  if (!hasVariants) {
+  if (preorderMode) {
+    effectiveStock = MAX_QTY_PER_LINE;
+  } else if (!hasVariants) {
     effectiveStock = selectedColor
       ? selectedColorAggregate
       : productTotal;
@@ -292,9 +320,13 @@ export function AddToCart({
 
   const completeSelection =
     (!needsSize || Boolean(size)) && (!needsColor || Boolean(selectedColor));
-  const out = completeSelection && effectiveStock <= 0;
-  const canAdd = completeSelection && !out && !sizeSoldOut && !productSoldOut;
-  const max = Math.max(1, Math.min(effectiveStock, MAX_QTY_PER_LINE));
+  const out = !preorderMode && completeSelection && effectiveStock <= 0;
+  const canAdd =
+    completeSelection &&
+    (preorderMode ? true : !out && !sizeSoldOut && !productSoldOut);
+  const max = preorderMode
+    ? MAX_QTY_PER_LINE
+    : Math.max(1, Math.min(effectiveStock, MAX_QTY_PER_LINE));
 
   const missingSize = needsSize && !size;
   const missingColor = needsColor && !selectedColor;
@@ -372,7 +404,10 @@ export function AddToCart({
 
   let statusText: string;
   let statusTone: StatusTone;
-  if (productSoldOut) {
+  if (preorderMode) {
+    statusText = "Available for pre-order";
+    statusTone = "success";
+  } else if (productSoldOut) {
     statusText = "Out of stock";
     statusTone = "danger";
   } else if (sizeSoldOut) {
@@ -401,7 +436,9 @@ export function AddToCart({
   }
 
   let warning: WarningMessage | null = null;
-  if (productSoldOut) {
+  if (preorderMode) {
+    // Pre-orders are expected to ship when stock arrives; no sold-out warning.
+  } else if (productSoldOut) {
     warning = {
       text: "This item is sold out. Please check back soon.",
       danger: true,
@@ -451,16 +488,18 @@ export function AddToCart({
   }
 
   let buttonLabel: string;
-  if (productSoldOut) {
-    buttonLabel = "Out of stock";
-  } else if (sizeSoldOut) {
-    buttonLabel = "Sold out in this size";
-  } else if (missingSize && missingColor) {
+  if (missingSize && missingColor) {
     buttonLabel = "Select size & colour";
   } else if (missingSize) {
     buttonLabel = "Select a size";
   } else if (missingColor) {
     buttonLabel = "Select a colour";
+  } else if (preorderMode) {
+    buttonLabel = added ? "Pre-order added ✓" : "Pre-order";
+  } else if (productSoldOut) {
+    buttonLabel = "Out of stock";
+  } else if (sizeSoldOut) {
+    buttonLabel = "Sold out in this size";
   } else if (out) {
     buttonLabel = needsColor
       ? "Sold out in this colour"
@@ -534,6 +573,7 @@ export function AddToCart({
         size: size ?? null,
         colorId: selectedColor?.id ?? null,
         color: selectedColor?.name ?? null,
+        preorder: preorderMode || undefined,
       },
       qty,
     );
@@ -607,9 +647,7 @@ export function AddToCart({
           const active = pressed && !disabled;
           const detail = disabled
             ? note ?? "Sold out"
-            : stock !== null
-              ? `${stock} left`
-              : "Available";
+            : note ?? (stock !== null ? `${stock} left` : "Available");
           return (
             <button
               key={color.id}
